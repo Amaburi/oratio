@@ -5,3 +5,4 @@ dist/
 *.wav
 *.pt
 *.pth
+!.env.example

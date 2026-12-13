@@ -17,22 +17,27 @@ import {
 } from "lucide-react";
 import "./room.css";
 import { qs, tips, clock, statusOf, type Session } from "../session/report";
-const face = (r: boolean, i: number) => (
-  <div
-    role="img"
-    aria-label={r ? "Bu Rani" : "Pak Arif"}
-    className={"face " + (r ? "rani" : "arif")}
-    style={{
-      backgroundPosition: (i % 3) * 50 + "% " + (i > 2 ? 100 : 0) + "%",
-    }}
-  />
-);
-export const OratioLatihanLengkap = () => {
+import { Account } from "./Account";
+import { db, persist } from "../session/cloud";
+import { reduceSession, fresh } from "../session/flow";
+import { usePage } from "../session/router";
+import { useReducer } from "react";
+import { face } from "./Examiner";
+export const OratioLatihanLengkap = ({
+  owner,
+  initial,
+}: {
+  owner: string | null;
+  initial: Session[];
+}) => {
+  const { p, live, go } = usePage();
+  const [{ q, answers, time }, dispatch] = useReducer(reduceSession, fresh);
+  const [notice, setNotice] = useState("");
+  const [pending, setPending] = useState(false);
   const [seen, Seen] = useState<number[]>([]),
     [begun, Begun] = useState<number[]>([]),
     [talk, Talk] = useState(0);
-  const [p, P] = useState("awal"),
-    [guest, G] = useState(true),
+  const [guest, G] = useState(!owner),
     [title, T] = useState("Pengenalan emosi dari sinyal suara"),
     [mins, M] = useState(10),
     [deck, D] = useState(true),
@@ -41,26 +46,15 @@ export const OratioLatihanLengkap = () => {
     [mic, I] = useState(0),
     [slide, L] = useState(0),
     [wide, W] = useState(false),
-    [time, U] = useState(0),
-    [q, Q] = useState(0),
-    [answers, A] = useState<number[]>([]),
-    [sesi, B] = useState<Session[]>([]),
+    [sesi, B] = useState<Session[]>(initial),
     [idx, J] = useState(0),
     [prior, F] = useState(""),
     [resume, R] = useState(""),
     [start, K] = useState(0),
     [nudges, N] = useState<number[]>([]);
-  const go = (s: string) => {
-    window.speechSynthesis?.cancel();
-    P(s);
-    document.querySelector(".ot")?.parentElement?.scrollTo(0, 0);
-    window.scrollTo(0, 0);
-  };
-  const live = ["slide", "tanya", "jawab", "jeda", "akhiri", "bantu"].includes(
-      p,
-    ),
-    dark = live || p === "awal",
+  const dark = live || p === "awal",
     r = q === 1;
+  useEffect(() => setNotice(""), [p, idx]);
   const say = () => {
     if (!window.speechSynthesis) return;
     speechSynthesis.cancel();
@@ -74,7 +68,7 @@ export const OratioLatihanLengkap = () => {
   }, [p, q, sound]);
   useEffect(() => {
     if (!["slide", "jawab"].includes(p)) return;
-    let id = setInterval(() => U((t) => t + 1), 1000);
+    let id = setInterval(() => dispatch({ type: "tick" }), 1000);
     return () => clearInterval(id);
   }, [p]);
   useEffect(() => {
@@ -84,9 +78,7 @@ export const OratioLatihanLengkap = () => {
     Seen([]);
     Begun([]);
     Talk(0);
-    U(0);
-    Q(0);
-    A([]);
+    dispatch({ type: "reset" });
     N([]);
     L(0);
     W(false);
@@ -101,6 +93,7 @@ export const OratioLatihanLengkap = () => {
   const save = (a: number[]) => {
     B([
       {
+        id: crypto.randomUUID(),
         title,
         time,
         a,
@@ -117,10 +110,10 @@ export const OratioLatihanLengkap = () => {
   };
   const next = (v: number) => {
     let a = [...answers, v];
-    A(a);
+
     if (q === 2) save(a);
     else {
-      Q(q + 1);
+      dispatch({ type: "advance", duration: v });
       go("tanya");
     }
   };
@@ -237,11 +230,13 @@ export const OratioLatihanLengkap = () => {
               Latih presentasimu, hadapi pertanyaan penguji, lalu tinjau kembali
               jawabanmu.
             </p>
-            {btn("Coba sebagai tamu", () => {
-              if (!guest) B([]);
-              G(true);
-              go("beranda");
-            })}
+            {owner
+              ? btn("Ke beranda", () => go("beranda"))
+              : btn("Coba sebagai tamu", () => {
+                  if (!guest) B([]);
+                  G(true);
+                  go("beranda");
+                })}
           </main>
           <footer>
             <BookOpen /> Presentasi <i /> Tanya jawab <i /> Laporan
@@ -251,36 +246,31 @@ export const OratioLatihanLengkap = () => {
         <main className="short">
           {back("awal")}
           <h1>{p === "masuk" ? "Selamat datang" : "Buat akun"}</h1>
-          <p>Pratinjau akun. Gunakan data contoh saja.</p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (guest) B([]);
-              G(false);
-              go("beranda");
-            }}
-          >
-            {p === "daftar" && (
-              <label>
-                Nama
-                <input required defaultValue="Arsyad" />
-              </label>
-            )}
-            <label>
-              Email
-              <input required type="email" defaultValue="arsyad@example.com" />
-            </label>
-            <button className="primary">
-              Lanjut ke akun demo <ArrowRight />
-            </button>
-          </form>
+          {owner ? (
+            btn("Ke beranda", () => go("beranda"))
+          ) : (
+            <Account
+              register={p === "daftar"}
+              demo={() => {
+                if (guest) B([]);
+                G(false);
+                go("beranda");
+              }}
+            />
+          )}
           <button onClick={() => go(p === "masuk" ? "daftar" : "masuk")}>
             {p === "masuk" ? "Daftar akun" : "Sudah punya akun? Masuk"}
           </button>
         </main>
       ) : p === "beranda" ? (
         <main>
-          <small>{guest ? "Ruang tamu" : "Akun demo · Arsyad"}</small>
+          <small>
+            {owner
+              ? "Akun pribadi"
+              : guest
+                ? "Ruang tamu"
+                : "Akun demo · Arsyad"}
+          </small>
           <h1>{sesi.length ? "Lanjut latihan?" : "Siap untuk sidang?"}</h1>
           <div className="split">
             <section>
@@ -539,8 +529,10 @@ export const OratioLatihanLengkap = () => {
                 Catatan pribadi
                 <textarea
                   placeholder="Apa yang mau kamu perjelas di latihan berikutnya?"
+                  disabled={pending}
                   value={rep.notes[i]}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setNotice("");
                     B(
                       sesi.map((v, j) =>
                         j === idx
@@ -552,12 +544,35 @@ export const OratioLatihanLengkap = () => {
                             }
                           : v,
                       ),
-                    )
-                  }
+                    );
+                  }}
                 />
               </label>
             </details>
           ))}
+          {owner && (
+            <>
+              <button
+                className="primary"
+                disabled={pending}
+                onClick={async () => {
+                  setPending(true);
+                  setNotice("");
+                  try {
+                    await persist(owner, rep);
+                    setNotice("Laporan dan catatan tersimpan.");
+                  } catch {
+                    setNotice("Gagal menyimpan. Coba lagi sebelum keluar.");
+                  } finally {
+                    setPending(false);
+                  }
+                }}
+              >
+                {pending ? "Menyimpan…" : "Simpan laporan dan catatan"}
+              </button>
+              <p role="status">{notice}</p>
+            </>
+          )}
           <h2>Prediksi suara</h2>
           <p>
             Belum ada data. Simulasi ini tidak menilai suara atau isi jawaban.
@@ -595,8 +610,16 @@ export const OratioLatihanLengkap = () => {
       )}
       {!dark && (
         <footer>
-          Oratio · Data demo hilang saat berganti mode akun atau memuat ulang
-          halaman.
+          {owner ? (
+            <>
+              <span>Simpan perubahan di laporan sebelum keluar.</span>
+              <button onClick={() => db?.auth.signOut({ scope: "local" })}>
+                Keluar
+              </button>
+            </>
+          ) : (
+            "Oratio · Data demo hilang saat berganti mode akun atau memuat ulang halaman."
+          )}
         </footer>
       )}
     </div>

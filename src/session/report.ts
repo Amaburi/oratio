@@ -1,4 +1,5 @@
 export interface Session {
+  id: string;
   title: string;
   time: number;
   talk: number;
