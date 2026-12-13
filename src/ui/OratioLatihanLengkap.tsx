@@ -1,0 +1,604 @@
+import "./arif.css";
+import "./rani.css";
+import React, { useState, useEffect } from "react";
+import {
+  ArrowRight,
+  ArrowLeft,
+  Mic,
+  Pause,
+  Volume2,
+  Maximize2,
+  Minimize2,
+  History,
+  MoveUpRight,
+  BookOpen,
+  MessageCircle,
+  Printer,
+} from "lucide-react";
+import "./room.css";
+import { qs, tips, clock, statusOf, type Session } from "../session/report";
+const face = (r: boolean, i: number) => (
+  <div
+    role="img"
+    aria-label={r ? "Bu Rani" : "Pak Arif"}
+    className={"face " + (r ? "rani" : "arif")}
+    style={{
+      backgroundPosition: (i % 3) * 50 + "% " + (i > 2 ? 100 : 0) + "%",
+    }}
+  />
+);
+export const OratioLatihanLengkap = () => {
+  const [seen, Seen] = useState<number[]>([]),
+    [begun, Begun] = useState<number[]>([]),
+    [talk, Talk] = useState(0);
+  const [p, P] = useState("awal"),
+    [guest, G] = useState(true),
+    [title, T] = useState("Pengenalan emosi dari sinyal suara"),
+    [mins, M] = useState(10),
+    [deck, D] = useState(true),
+    [hint, H] = useState(true),
+    [sound, S] = useState(false),
+    [mic, I] = useState(0),
+    [slide, L] = useState(0),
+    [wide, W] = useState(false),
+    [time, U] = useState(0),
+    [q, Q] = useState(0),
+    [answers, A] = useState<number[]>([]),
+    [sesi, B] = useState<Session[]>([]),
+    [idx, J] = useState(0),
+    [prior, F] = useState(""),
+    [resume, R] = useState(""),
+    [start, K] = useState(0),
+    [nudges, N] = useState<number[]>([]);
+  const go = (s: string) => {
+    window.speechSynthesis?.cancel();
+    P(s);
+    document.querySelector(".ot")?.parentElement?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+  };
+  const live = ["slide", "tanya", "jawab", "jeda", "akhiri", "bantu"].includes(
+      p,
+    ),
+    dark = live || p === "awal",
+    r = q === 1;
+  const say = () => {
+    if (!window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    let m = new SpeechSynthesisUtterance(qs[q]);
+    m.lang = "id-ID";
+    speechSynthesis.speak(m);
+  };
+  useEffect(() => {
+    if (p === "tanya" && sound) say();
+    return () => window.speechSynthesis?.cancel();
+  }, [p, q, sound]);
+  useEffect(() => {
+    if (!["slide", "jawab"].includes(p)) return;
+    let id = setInterval(() => U((t) => t + 1), 1000);
+    return () => clearInterval(id);
+  }, [p]);
+  useEffect(() => {
+    if (p === "slide" && time >= mins * 60) go("tanya");
+  }, [time, p]);
+  const begin = () => {
+    Seen([]);
+    Begun([]);
+    Talk(0);
+    U(0);
+    Q(0);
+    A([]);
+    N([]);
+    L(0);
+    W(false);
+    go("slide");
+  };
+  useEffect(() => {
+    if (p === "tanya") {
+      if (!seen.length) Talk(time);
+      Seen((a) => (a.includes(q) ? a : [...a, q]));
+    }
+  }, [p, q]);
+  const save = (a: number[]) => {
+    B([
+      {
+        title,
+        time,
+        a,
+        n: nudges,
+        seen,
+        begun,
+        talk: seen.length ? talk : time,
+        notes: ["", "", ""],
+      },
+      ...sesi,
+    ]);
+    J(0);
+    go("laporan");
+  };
+  const next = (v: number) => {
+    let a = [...answers, v];
+    A(a);
+    if (q === 2) save(a);
+    else {
+      Q(q + 1);
+      go("tanya");
+    }
+  };
+  const btn = (label: string, fn: () => void) => (
+    <button className="primary" onClick={fn}>
+      {label}
+      <ArrowRight size={18} />
+    </button>
+  );
+  const back = (to: string) => (
+    <button onClick={() => go(to)}>
+      <ArrowLeft size={16} />
+      Kembali
+    </button>
+  );
+  const history = (
+    <>
+      {sesi.length === 0 ? (
+        <p>Belum ada sesi. Setelah latihan, ringkasanmu akan muncul di sini.</p>
+      ) : (
+        sesi.map((s, i) => (
+          <button
+            className="item"
+            key={i}
+            onClick={() => {
+              J(i);
+              go("laporan");
+            }}
+          >
+            <small>SESI {sesi.length - i}</small>
+            <b>{s.title}</b>
+            {clock(s.time)}
+            <MoveUpRight size={17} />
+          </button>
+        ))
+      )}
+    </>
+  );
+  const rep = sesi[idx],
+    slides = [
+      title,
+      "Masalah penelitian",
+      "Metode dan data",
+      "Hasil dan batasan",
+    ],
+    pause = () => {
+      R(p);
+      go("jeda");
+    };
+  return (
+    <div
+      className={
+        "ot " +
+        (dark ? "dark " : "") +
+        (p === "awal" || p === "tanya" || p === "jawab" ? "hall " : "") +
+        p
+      }
+    >
+      <header>
+        <button
+          className="logo"
+          onClick={() =>
+            live
+              ? p === "jeda" || p === "akhiri"
+                ? go(resume)
+                : pause()
+              : go("awal")
+          }
+        >
+          <MessageCircle />
+          Oratio
+        </button>
+        {live ? (
+          <>
+            <span>
+              {p === "slide" ? "Presentasi" : "Ruang sidang"} · {clock(time)}
+            </span>
+            {["jeda", "akhiri"].includes(p) ? (
+              <button onClick={() => go(resume)}>Lanjutkan</button>
+            ) : (
+              <button onClick={pause}>
+                <Pause size={16} />
+                Jeda
+              </button>
+            )}
+          </>
+        ) : p === "awal" ? (
+          <>
+            <button onClick={() => go("masuk")}>Masuk</button>
+            <button className="outline" onClick={() => go("daftar")}>
+              Daftar
+            </button>
+          </>
+        ) : (
+          <>
+            <button onClick={() => go("beranda")}>Beranda</button>
+            <button onClick={() => go("riwayat")}>
+              <History size={17} />
+              Riwayat
+            </button>
+          </>
+        )}
+      </header>
+      {p === "awal" ? (
+        <>
+          <main>
+            <small>Simulasi sidang skripsi</small>
+            <h1>
+              Latihan
+              <br />
+              <em>sidang.</em>
+            </h1>
+            <p>
+              Latih presentasimu, hadapi pertanyaan penguji, lalu tinjau kembali
+              jawabanmu.
+            </p>
+            {btn("Coba sebagai tamu", () => {
+              if (!guest) B([]);
+              G(true);
+              go("beranda");
+            })}
+          </main>
+          <footer>
+            <BookOpen /> Presentasi <i /> Tanya jawab <i /> Laporan
+          </footer>
+        </>
+      ) : p === "masuk" || p === "daftar" ? (
+        <main className="short">
+          {back("awal")}
+          <h1>{p === "masuk" ? "Selamat datang" : "Buat akun"}</h1>
+          <p>Pratinjau akun. Gunakan data contoh saja.</p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (guest) B([]);
+              G(false);
+              go("beranda");
+            }}
+          >
+            {p === "daftar" && (
+              <label>
+                Nama
+                <input required defaultValue="Arsyad" />
+              </label>
+            )}
+            <label>
+              Email
+              <input required type="email" defaultValue="arsyad@example.com" />
+            </label>
+            <button className="primary">
+              Lanjut ke akun demo <ArrowRight />
+            </button>
+          </form>
+          <button onClick={() => go(p === "masuk" ? "daftar" : "masuk")}>
+            {p === "masuk" ? "Daftar akun" : "Sudah punya akun? Masuk"}
+          </button>
+        </main>
+      ) : p === "beranda" ? (
+        <main>
+          <small>{guest ? "Ruang tamu" : "Akun demo · Arsyad"}</small>
+          <h1>{sesi.length ? "Lanjut latihan?" : "Siap untuk sidang?"}</h1>
+          <div className="split">
+            <section>
+              <h2>{title}</h2>
+              <p>{mins} menit presentasi · 3 pertanyaan</p>
+              {btn("Siapkan latihan", () => go("siap"))}
+            </section>
+            <aside>
+              {face(false, 0)}
+              <div>
+                <small>Catatan Pak Arif</small>
+                <h3>“Apa alasan terkuat di balik pilihan metodemu?”</h3>
+              </div>
+            </aside>
+          </div>
+          <h2>Latihan terakhir</h2>
+          {history}
+        </main>
+      ) : p === "riwayat" ? (
+        <main>
+          {back("beranda")}
+          <h1>Riwayat latihan</h1>
+          <p>
+            Selama pratinjau ini · {sesi.length} sesi ·{" "}
+            {clock(sesi.reduce((a, s) => a + s.time, 0))}
+          </p>
+          {history}
+        </main>
+      ) : p === "siap" ? (
+        <main className="short">
+          {back("beranda")}
+          <small>Persiapan · 01 / 02</small>
+          <h1>Atur sidangmu</h1>
+          <label>
+            Judul skripsi
+            <input value={title} onChange={(e) => T(e.target.value)} />
+          </label>
+          <label>
+            Durasi presentasi
+            <select value={mins} onChange={(e) => M(+e.target.value)}>
+              {[3, 10, 15].map((n) => (
+                <option key={n} value={n}>
+                  {n} menit
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input type="checkbox" checked={deck} onChange={() => D(!deck)} />{" "}
+            Gunakan empat slide contoh
+          </label>
+          <label>
+            <input type="checkbox" checked={hint} onChange={() => H(!hint)} />{" "}
+            Aktifkan bantuan humor
+          </label>
+          <label>
+            <input type="checkbox" checked={sound} onChange={() => S(!sound)} />{" "}
+            Bacakan pertanyaan dengan suara perangkat
+          </label>
+          {title.trim()
+            ? btn("Periksa mikrofon", () => {
+                I(0);
+                go("mic");
+              })
+            : "Isi judul dulu."}
+        </main>
+      ) : p === "mic" ? (
+        <main className="short">
+          {back("siap")}
+          <small>Persiapan · 02 / 02</small>
+          <h1>Cek mikrofon</h1>
+          <p>Simulasi perangkat. Tidak ada suara yang direkam.</p>
+          <div className="wave">
+            <Mic />
+            {Array.from(
+              {
+                length: 47,
+              },
+              (_, i) => (
+                <i
+                  key={i}
+                  style={{
+                    height:
+                      mic === 1
+                        ? 8 + Math.abs(Math.sin(i * 5) * Math.cos(i * 0.2)) * 76
+                        : 4,
+                  }}
+                />
+              ),
+            )}
+          </div>
+          <h3 role="status">
+            {
+              [
+                "Coba ucapkan judul skripsimu.",
+                "Mikrofon siap · contoh",
+                "Izin ditolak. Periksa izin mikrofon di peramban.",
+              ][mic]
+            }
+          </h3>
+          {mic === 1
+            ? btn("Mulai presentasi", begin)
+            : btn(mic ? "Coba lagi" : "Uji suara", () => I(1))}
+          <button onClick={() => I(2)}>Simulasikan izin ditolak</button>
+        </main>
+      ) : p === "slide" ? (
+        <main>
+          <div className={"stage " + (wide ? "wide" : "")}>
+            <section>
+              <small>
+                {deck ? "Slide 0" + (slide + 1) + " / 04" : "Tanpa slide"}
+              </small>
+              <h1>{deck ? slides[slide] : title}</h1>
+              <p>
+                {deck
+                  ? [
+                      "Paparkan tujuan utama penelitianmu.",
+                      "Apa kesenjangan yang ingin kamu jawab?",
+                      "Jelaskan pemilihan metode dan sumber data.",
+                      "Apa temuan yang paling penting?",
+                    ][slide]
+                  : "Sampaikan presentasimu secara lisan."}
+              </p>
+            </section>
+            {!wide && (
+              <div>
+                {face(true, 0)}
+                {face(false, 1)}
+              </div>
+            )}
+          </div>
+          <nav>
+            {deck && (
+              <>
+                <button
+                  aria-label="Sebelumnya"
+                  disabled={!slide}
+                  onClick={() => L(slide - 1)}
+                >
+                  <ArrowLeft />
+                </button>
+                <button
+                  aria-label="Berikutnya"
+                  disabled={slide === 3}
+                  onClick={() => L(slide + 1)}
+                >
+                  <ArrowRight />
+                </button>
+                <button aria-label="Fokus" onClick={() => W(!wide)}>
+                  {wide ? <Minimize2 /> : <Maximize2 />}
+                </button>
+              </>
+            )}
+            Sisa {clock(Math.max(0, mins * 60 - time))}
+            {btn("Tanya jawab", () => go("tanya"))}
+          </nav>
+        </main>
+      ) : p === "tanya" || p === "jawab" ? (
+        <>
+          <main className={r || p === "jawab" ? "portrait" : ""}>
+            {(r || p === "jawab") && face(r, p === "jawab" ? 0 : 2)}
+            <div>
+              <small>
+                Pertanyaan 0{q + 1} / 03 · {r ? "Bu Rani" : "Pak Arif"}
+              </small>
+              <h1>{qs[q]}</h1>
+              {p === "tanya" ? (
+                <nav>
+                  {btn("Mulai menjawab", () => {
+                    Begun((a) => [...a, q]);
+                    K(time);
+                    go("jawab");
+                  })}
+                  <button onClick={say}>
+                    <Volume2 />
+                    Ulangi
+                  </button>
+                </nav>
+              ) : (
+                <>
+                  <p>Latihan lisan · {clock(time - start)} · Tanpa rekaman</p>
+                  {btn("Selesai menjawab", () => next(time - start))}
+                </>
+              )}
+            </div>
+          </main>
+          <footer>
+            {hint && (
+              <button
+                onClick={() => {
+                  F(p);
+                  N([...new Set([...nudges, q])]);
+                  go("bantu");
+                }}
+              >
+                Butuh petunjuk?
+              </button>
+            )}
+            <button onClick={() => next(-1)}>
+              Lewati <ArrowRight size={16} />
+            </button>
+          </footer>
+        </>
+      ) : p === "bantu" ? (
+        <main className="split">
+          {face(r, 4)}
+          <div>
+            <small>{r ? "Bu Rani" : "Pak Arif"} · Jeda sejenak</small>
+            <h2>“Tarik napas dulu. Yang perlu diringkas itu abstraknya.”</h2>
+            <p>{tips[q]}</p>
+            {btn("Lanjutkan", () => go(prior))}
+          </div>
+        </main>
+      ) : p === "jeda" || p === "akhiri" ? (
+        <main className="short">
+          <small>Waktu berhenti · {clock(time)}</small>
+          <h1>{p === "jeda" ? "Ambil jeda" : "Akhiri latihan?"}</h1>
+          {p === "jeda" ? (
+            <>
+              {btn("Kembali ke sesi", () => go(resume))}
+              <button onClick={() => go("akhiri")}>Akhiri latihan</button>
+            </>
+          ) : (
+            <>
+              <p>Jawaban yang belum selesai akan ditandai belum tuntas.</p>
+              {btn("Ya, lihat laporan", () => save(answers))}
+              <button onClick={() => go("jeda")}>Batal</button>
+            </>
+          )}
+        </main>
+      ) : (
+        <main>
+          {back("riwayat")}
+          <small>Setelah sidang · Sesi {sesi.length - idx}</small>
+          <h1>Laporan latihan</h1>
+          <h3>{rep.title}</h3>
+          <p>
+            {clock(rep.time)} waktu aktif ·{" "}
+            {rep.a.filter((n: number) => n >= 0).length} dari 3 dijawab ·{" "}
+            {rep.n.length} pertanyaan dengan petunjuk
+          </p>
+          <div className="dur">
+            Presentasi <b>{clock(rep.talk)}</b> · Waktu menjawab{" "}
+            <b>{clock(rep.time - rep.talk)}</b>
+          </div>
+          <h2>Tinjau jawaban</h2>
+          {qs.map((x, i) => (
+            <details key={x}>
+              <summary>
+                {x} · {statusOf(rep, i)}
+              </summary>
+              <p>
+                {tips[i]} {rep.n.includes(i) && "Petunjuk dibuka saat latihan."}
+              </p>
+              <label>
+                Catatan pribadi
+                <textarea
+                  placeholder="Apa yang mau kamu perjelas di latihan berikutnya?"
+                  value={rep.notes[i]}
+                  onChange={(e) =>
+                    B(
+                      sesi.map((v, j) =>
+                        j === idx
+                          ? {
+                              ...v,
+                              notes: v.notes.map((n: string, k: number) =>
+                                i === k ? e.target.value : n,
+                              ),
+                            }
+                          : v,
+                      ),
+                    )
+                  }
+                />
+              </label>
+            </details>
+          ))}
+          <h2>Prediksi suara</h2>
+          <p>
+            Belum ada data. Simulasi ini tidak menilai suara atau isi jawaban.
+          </p>
+          <h3>Fokus berikutnya</h3>
+          <p>
+            {
+              tips[
+                Math.max(
+                  0,
+                  qs.findIndex((_, i) => !(rep.a[i] >= 0)),
+                )
+              ]
+            }
+          </p>
+          <nav>
+            {btn("Latihan lagi", () => go("siap"))}
+            <button
+              onClick={() => {
+                const ds = Array.from(
+                  document.querySelectorAll<HTMLDetailsElement>(
+                    ".ot details:not([open])",
+                  ),
+                );
+                ds.forEach((d) => (d.open = true));
+                window.print();
+                ds.forEach((d) => (d.open = false));
+              }}
+            >
+              <Printer />
+              Cetak
+            </button>
+          </nav>
+        </main>
+      )}
+      {!dark && (
+        <footer>
+          Oratio · Data demo hilang saat berganti mode akun atau memuat ulang
+          halaman.
+        </footer>
+      )}
+    </div>
+  );
+};

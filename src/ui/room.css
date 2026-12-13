@@ -1,0 +1,448 @@
+.ot {
+  --g: #102827;
+  --w: #faf6ed;
+  --a: #986525;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--w);
+  color: var(--g);
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.ot * {
+  box-sizing: border-box;
+}
+.ot.dark {
+  background: #102827;
+  color: #faf6ed;
+  --a: #f4ca83;
+}
+.ot.hall {
+  background:
+    linear-gradient(
+      0deg,
+      #071c1de6,
+      transparent 25%,
+      transparent 85%,
+      #071c1d66
+    ),
+    linear-gradient(
+      90deg,
+      #061919fa 0%,
+      #092222df 26%,
+      #09222288 48%,
+      transparent 77%
+    ),
+    url(../assets/hall.webp) 57% 25% / cover;
+}
+.ot header,
+.ot footer,
+.ot nav,
+.ot button,
+.ot aside,
+.ot .wave {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.ot header,
+.ot footer {
+  margin: 0 6%;
+  padding: 19px 0;
+  border-bottom: 1px solid #88888866;
+}
+.ot footer {
+  margin-top: auto;
+  border-top: 1px solid #88888866;
+  border-bottom: none;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.ot footer i {
+  width: 30px;
+  height: 1px;
+  background: var(--a);
+}
+.ot footer button:last-child {
+  margin-left: auto;
+}
+.ot button {
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 5px 0;
+  font: 500 15px system-ui;
+  gap: 9px;
+  transition: opacity 0.2s;
+}
+.ot button:hover {
+  opacity: 0.78;
+}
+.ot button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.ot :focus-visible {
+  outline: 3px solid #ce934b;
+  outline-offset: 4px;
+}
+.ot .logo {
+  margin-right: auto;
+  font: bold 32px Georgia;
+  letter-spacing: -1.7px;
+}
+.ot .logo svg {
+  color: var(--a);
+  stroke-width: 3;
+}
+.ot .outline {
+  border: 1px solid;
+  border-radius: 6px;
+  padding: 0 22px;
+}
+.ot .primary {
+  background: #102827;
+  color: #fffaf0;
+  padding: 16px 24px;
+  border-radius: 6px;
+  font-weight: 600;
+  gap: 24px;
+}
+.ot.dark .primary {
+  background: #faf6ed;
+  color: #102827;
+}
+.ot main {
+  width: 88%;
+  margin: auto;
+  max-width: 1130px;
+  padding: 52px 0;
+}
+.ot main.short {
+  max-width: 580px;
+}
+.ot.hall main {
+  margin-left: 6%;
+  width: 45%;
+  max-width: 710px;
+}
+.ot h1,
+.ot h2,
+.ot h3 {
+  font:
+    400 clamp(43px, 5vw, 78px)/1.05 Georgia,
+    serif;
+  letter-spacing: -0.05em;
+  margin: 24px 0;
+}
+.ot.awal h1 {
+  font-size: clamp(48px, 6vw, 100px);
+}
+.ot em {
+  color: #f4cf97;
+}
+.ot h2 {
+  font-size: clamp(30px, 3vw, 46px);
+  margin-top: 36px;
+}
+.ot h3 {
+  font-size: 25px;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+.ot p {
+  font-size: 18px;
+  max-width: 48ch;
+  opacity: 0.86;
+  margin: 16px 0 32px;
+  line-height: 1.65;
+}
+.ot.awal p {
+  max-width: 37ch;
+}
+.ot small {
+  display: block;
+  color: var(--a);
+  font: bold 12px system-ui;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-top: 16px;
+}
+.ot .split,
+.ot .stage {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 6%;
+  align-items: center;
+}
+.ot aside {
+  border-left: 1px solid var(--a);
+  padding-left: 24px;
+}
+.ot aside .face {
+  width: 29%;
+  flex: none;
+  border-radius: 50%;
+}
+.ot .face {
+  aspect-ratio: 1;
+  background-size: 300% 200%;
+  border-radius: 5px;
+}
+.ot .item,
+.ot details {
+  width: 100%;
+  border-top: 1px solid #10282744;
+  padding: 18px 0;
+  text-align: left;
+}
+.ot .item b {
+  flex: 1;
+}
+.ot .item small {
+  margin: 0;
+}
+.ot summary {
+  cursor: pointer;
+}
+.ot label {
+  display: block;
+  margin: 20px 0;
+}
+.ot input:not([type="checkbox"]),
+.ot select {
+  display: block;
+  background: #fffdf8;
+  color: #102827;
+  font: inherit;
+  padding: 14px;
+  border: 1px solid #9d978a;
+  width: 100%;
+  margin-top: 6px;
+  border-radius: 6px;
+}
+.ot input[type="checkbox"] {
+  accent-color: #164843;
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+.ot .wave {
+  background: #102827;
+  color: #f1ca88;
+  padding: 36px 6%;
+  height: 160px;
+  gap: 1%;
+  border-radius: 6px;
+}
+.ot .wave i {
+  background: currentColor;
+  width: 1%;
+}
+.ot nav {
+  flex-wrap: wrap;
+  margin-top: 22px;
+}
+.ot.slide nav .primary {
+  margin-left: auto;
+}
+.ot .stage {
+  grid-template-columns: 4fr 1fr;
+  gap: 20px;
+}
+.ot .stage.wide {
+  grid-template-columns: 1fr;
+}
+.ot .stage section {
+  padding: 7%;
+  background: #faf6ed;
+  color: #102827;
+  min-height: 48vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.ot .stage small {
+  color: #865a24;
+}
+.ot .stage .face + .face {
+  margin-top: 12px;
+}
+@media (max-width: 800px) {
+  .ot header,
+  .ot footer {
+    gap: 10px;
+    margin: 0 5%;
+    font-size: 12px;
+    padding: 10px 0;
+  }
+  .ot .logo {
+    font-size: 24px;
+  }
+  .ot .outline {
+    padding: 0 10px;
+  }
+  .ot button {
+    font-size: 14px;
+  }
+  .ot.hall {
+    background:
+      linear-gradient(#071c1da6, transparent 18%, transparent 62%, #102827 100%)
+        top/100% min(48vh, 105vw) no-repeat,
+      url(../assets/hall.webp) 66% top/auto min(48vh, 105vw) no-repeat,
+      #102827;
+  }
+  .ot.hall main {
+    margin: auto 5%;
+    padding: calc(min(48vh, 105vw) - 90px) 0 28px;
+    width: 90%;
+  }
+  .ot.awal h1,
+  .ot h1 {
+    font-size: 41px;
+    margin: 14px 0;
+  }
+  .ot p {
+    font-size: 16px;
+    margin: 12px 0 20px;
+  }
+  .ot footer i {
+    width: 14px;
+  }
+  .ot .split,
+  .ot .stage {
+    display: block;
+  }
+  .ot aside {
+    margin-top: 30px;
+  }
+  .ot .stage > div {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .ot .stage .face {
+    width: 25%;
+    margin: 0 !important;
+  }
+  .ot .bantu .face,
+  .ot.bantu .face {
+    width: 46%;
+  }
+  .ot nav {
+    gap: 10px;
+  }
+  .ot .primary {
+    padding: 14px 15px;
+    gap: 10px;
+  }
+  .ot main {
+    padding: 30px 0;
+  }
+  .ot .stage section {
+    min-height: 36vh;
+  }
+  .ot .item {
+    flex-wrap: wrap;
+  }
+}
+@media print {
+  .ot header,
+  .ot footer,
+  .ot button,
+  .ot nav {
+    display: none;
+  }
+}
+body {
+  margin: 0;
+}
+@media (min-width: 801px) {
+  .ot.hall main {
+    width: 33%;
+    padding-top: 14vh;
+  }
+  .ot.awal main {
+    padding-top: 7vh;
+  }
+  .ot.awal p {
+    max-width: 29ch;
+  }
+  .ot.tanya h1,
+  .ot.jawab h1 {
+    font-size: clamp(38px, 4vw, 68px);
+  }
+}
+@media (min-width: 801px) and (max-width: 1150px) {
+  .ot.hall {
+    background-position:
+      center,
+      center,
+      47% center;
+  }
+}
+
+.ot.hall:has(.portrait) {
+  background: #102827;
+}
+.ot.hall main.portrait {
+  display: grid;
+  width: 88%;
+  max-width: 1250px;
+  grid-template-columns: 1fr 46%;
+  align-items: center;
+  gap: 6%;
+  padding: 36px 0;
+  margin: auto;
+}
+.ot .portrait .face {
+  grid-area: 1/2;
+  box-shadow: 0 18px 60px #041d1c88;
+}
+.ot .portrait > div:last-child {
+  grid-area: 1/1;
+}
+.ot .dur {
+  padding: 20px 0;
+  border-block: 1px solid #99866777;
+}
+.ot textarea {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  min-height: 98px;
+  padding: 16px;
+  background: #fffdf7;
+  color: #102827;
+  border: 1px solid #998667;
+  font: inherit;
+  border-radius: 6px;
+}
+.ot details[open] {
+  padding-left: 18px;
+  border-left: 3px solid #986525;
+}
+@media (max-width: 800px) {
+  .ot.hall main.portrait {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
+    padding: 20px 0;
+  }
+  .ot .portrait .face {
+    width: min(74vw, 34vh);
+    margin: auto;
+  }
+  .ot .portrait h1 {
+    font-size: 34px;
+  }
+}
+body {
+  margin: 0;
+}
