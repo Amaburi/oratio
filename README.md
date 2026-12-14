@@ -7,16 +7,16 @@ npm ci
 npm run dev
 ```
 
-Buka alamat lokal yang muncul. Pilih **Coba sebagai tamu**, atur sesi, uji mikrofon simulasi, presentasi, lalu pilih **Tanya jawab**. Buka rincian laporan untuk menulis catatan. Data demo hilang saat memuat ulang atau berpindah mode akun.
+Buka alamat lokal yang muncul. Pilih **Coba sebagai tamu**, atur sesi, pilih PDF opsional, aktifkan mikrofon atau lanjut tanpa mikrofon, presentasi, lalu pilih **Tanya jawab**. Buka rincian laporan untuk menulis catatan. Data demo hilang saat memuat ulang atau berpindah mode akun.
 
 ## Verifikasi
 Jalankan `npm test` untuk aturan laporan, `npm run build` untuk TypeScript dan bundel produksi, lalu `npm run preview` untuk mencobanya.
 Uji jalur izin ditolak, jeda, lanjut, lewati pertanyaan, akhiri lebih awal dan buka ulang catatan dari riwayat.
 
-## Batas versi 0.2
+## Media lokal v0.3
 - src/ui mengelola tampilan dan alur sesi. src/session/report.ts memuat kontrak sesi, bank pertanyaan, durasi dan status. src/assets berisi gambar WebP lokal.
-- Slide dan mikrofon masih demo. Suara penguji menggunakan sintesis suara peramban jika tersedia. Tanpa konfigurasi Supabase, akun dan riwayat memakai mode demo. Belum ada unggah audio atau penilaian SER. Petunjuk manual.
-- Tahap berikutnya integrasikan PDF dan mikrofon. Integrasikan SER terpisah dengan input mono 16 kHz, jendela 2,5 detik dan hop 1,25 detik. Pisahkan giliran penguji dari audio mahasiswa.
+- PDF.js merender halaman di perangkat. Gunakan PDF tanpa kata sandi. Mikrofon memerlukan HTTPS atau localhost dan izin pengguna. Indikator mengukur level sinyal termasuk derau. Suara penguji menggunakan sintesis suara peramban jika tersedia. Tanpa konfigurasi Supabase, akun dan riwayat memakai mode demo. Belum ada unggah audio atau penilaian SER. Petunjuk manual.
+- Tahap berikutnya integrasikan SER terpisah dengan input mono 16 kHz, jendela 2,5 detik dan hop 1,25 detik. Pisahkan giliran penguji dari audio mahasiswa.
 
 ## Supabase opsional
 

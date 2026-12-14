@@ -1,10 +1,11 @@
+import { useDeck, Sheet } from "./Deck";
+import { useInput, Meter } from "./Microphone";
 import "./arif.css";
 import "./rani.css";
 import React, { useState, useEffect } from "react";
 import {
   ArrowRight,
   ArrowLeft,
-  Mic,
   Pause,
   Volume2,
   Maximize2,
@@ -43,7 +44,6 @@ export const OratioLatihanLengkap = ({
     [deck, D] = useState(true),
     [hint, H] = useState(true),
     [sound, S] = useState(false),
-    [mic, I] = useState(0),
     [slide, L] = useState(0),
     [wide, W] = useState(false),
     [sesi, B] = useState<Session[]>(initial),
@@ -52,6 +52,28 @@ export const OratioLatihanLengkap = ({
     [resume, R] = useState(""),
     [start, K] = useState(0),
     [nudges, N] = useState<number[]>([]);
+  const pdf = useDeck();
+  const audio = useInput(p, live);
+  useEffect(() => {
+    if (!live && !["siap", "mic"].includes(p)) pdf.select(null);
+  }, [p]);
+  const control = (
+    <div className="controls">
+      {audio.error && <span role="alert">{audio.error}</span>}
+      {audio.input ? (
+        <>
+          <Meter node={audio.input.node} />
+          <button onClick={audio.stop}>Matikan mikrofon</button>
+        </>
+      ) : audio.waiting ? (
+        <button onClick={audio.stop}>Batalkan permintaan izin</button>
+      ) : (
+        <button onClick={audio.start}>
+          {audio.error ? "Coba lagi" : "Aktifkan mikrofon"}
+        </button>
+      )}
+    </div>
+  );
   const dark = live || p === "awal",
     r = q === 1;
   useEffect(() => setNotice(""), [p, idx]);
@@ -319,9 +341,36 @@ export const OratioLatihanLengkap = ({
             </select>
           </label>
           <label>
-            <input type="checkbox" checked={deck} onChange={() => D(!deck)} />{" "}
-            Gunakan empat slide contoh
+            PDF presentasi (opsional)
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  pdf.select(file);
+                  e.target.value = "";
+                }
+              }}
+            />
           </label>
+          <p>PDF hanya dibaca di perangkat ini.</p>
+          {pdf.file ? (
+            <>
+              <strong>{pdf.file.name}</strong>
+              {pdf.doc ? (
+                <Sheet doc={pdf.doc} index={0} />
+              ) : (
+                <p role="status">{pdf.error || "Membuka PDF…"}</p>
+              )}
+              <button onClick={() => pdf.select(null)}>Lepas PDF</button>
+            </>
+          ) : (
+            <label>
+              <input type="checkbox" checked={deck} onChange={() => D(!deck)} />{" "}
+              Gunakan empat slide contoh
+            </label>
+          )}
           <label>
             <input type="checkbox" checked={hint} onChange={() => H(!hint)} />{" "}
             Aktifkan bantuan humor
@@ -330,71 +379,55 @@ export const OratioLatihanLengkap = ({
             <input type="checkbox" checked={sound} onChange={() => S(!sound)} />{" "}
             Bacakan pertanyaan dengan suara perangkat
           </label>
-          {title.trim()
-            ? btn("Periksa mikrofon", () => {
-                I(0);
-                go("mic");
-              })
-            : "Isi judul dulu."}
+          {pdf.file && !pdf.doc
+            ? null
+            : title.trim()
+              ? btn("Periksa mikrofon", () => {
+                  go("mic");
+                })
+              : "Isi judul dulu."}
         </main>
       ) : p === "mic" ? (
         <main className="short">
           {back("siap")}
           <small>Persiapan · 02 / 02</small>
           <h1>Cek mikrofon</h1>
-          <p>Simulasi perangkat. Tidak ada suara yang direkam.</p>
-          <div className="wave">
-            <Mic />
-            {Array.from(
-              {
-                length: 47,
-              },
-              (_, i) => (
-                <i
-                  key={i}
-                  style={{
-                    height:
-                      mic === 1
-                        ? 8 + Math.abs(Math.sin(i * 5) * Math.cos(i * 0.2)) * 76
-                        : 4,
-                  }}
-                />
-              ),
-            )}
-          </div>
-          <h3 role="status">
-            {
-              [
-                "Coba ucapkan judul skripsimu.",
-                "Mikrofon siap · contoh",
-                "Izin ditolak. Periksa izin mikrofon di peramban.",
-              ][mic]
-            }
-          </h3>
-          {mic === 1
+          <p>
+            Ucapkan judul skripsimu untuk mengecek level suara. Audio diproses
+            lokal tanpa direkam atau dikirim. Mikrofon dibisukan saat jeda dan
+            giliran penguji.
+          </p>
+          {control}
+          {audio.input
             ? btn("Mulai presentasi", begin)
-            : btn(mic ? "Coba lagi" : "Uji suara", () => I(1))}
-          <button onClick={() => I(2)}>Simulasikan izin ditolak</button>
+            : btn("Lanjut tanpa mikrofon", () => {
+                audio.stop();
+                begin();
+              })}
         </main>
       ) : p === "slide" ? (
         <main>
           <div className={"stage " + (wide ? "wide" : "")}>
-            <section>
-              <small>
-                {deck ? "Slide 0" + (slide + 1) + " / 04" : "Tanpa slide"}
-              </small>
-              <h1>{deck ? slides[slide] : title}</h1>
-              <p>
-                {deck
-                  ? [
-                      "Paparkan tujuan utama penelitianmu.",
-                      "Apa kesenjangan yang ingin kamu jawab?",
-                      "Jelaskan pemilihan metode dan sumber data.",
-                      "Apa temuan yang paling penting?",
-                    ][slide]
-                  : "Sampaikan presentasimu secara lisan."}
-              </p>
-            </section>
+            {pdf.doc ? (
+              <Sheet key={slide} doc={pdf.doc} index={slide} />
+            ) : (
+              <section>
+                <small>
+                  {deck ? "Slide 0" + (slide + 1) + " / 04" : "Tanpa slide"}
+                </small>
+                <h1>{deck ? slides[slide] : title}</h1>
+                <p>
+                  {deck
+                    ? [
+                        "Paparkan tujuan utama penelitianmu.",
+                        "Apa kesenjangan yang ingin kamu jawab?",
+                        "Jelaskan pemilihan metode dan sumber data.",
+                        "Apa temuan yang paling penting?",
+                      ][slide]
+                    : "Sampaikan presentasimu secara lisan."}
+                </p>
+              </section>
+            )}
             {!wide && (
               <div>
                 {face(true, 0)}
@@ -402,8 +435,9 @@ export const OratioLatihanLengkap = ({
               </div>
             )}
           </div>
+          {control}
           <nav>
-            {deck && (
+            {(deck || pdf.doc) && (
               <>
                 <button
                   aria-label="Sebelumnya"
@@ -414,7 +448,7 @@ export const OratioLatihanLengkap = ({
                 </button>
                 <button
                   aria-label="Berikutnya"
-                  disabled={slide === 3}
+                  disabled={slide >= (pdf.doc?.numPages ?? 4) - 1}
                   onClick={() => L(slide + 1)}
                 >
                   <ArrowRight />
@@ -451,6 +485,7 @@ export const OratioLatihanLengkap = ({
                 </nav>
               ) : (
                 <>
+                  {control}
                   <p>Latihan lisan · {clock(time - start)} · Tanpa rekaman</p>
                   {btn("Selesai menjawab", () => next(time - start))}
                 </>
