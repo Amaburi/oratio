@@ -25,11 +25,13 @@ Uji jalur izin ditolak, jeda, lanjut, lewati pertanyaan, akhiri lebih awal dan b
 4. Mulai ulang dev server. Daftar, konfirmasi email bila diperlukan, lalu masuk. Tekan **Simpan laporan dan catatan** setelah latihan dan setelah menyunting catatan. Tanpa tindakan ini, perubahan hanya ada di memori. Tidak ada sinkronisasi antar-tab.
 5. Uji dengan dua akun fiktif sebelum memakai data peserta. Ikuti [rencana verifikasi](IMPLEMENTATION.md).
 
-## Uji SER lokal v0.9.0
+## Uji SER lokal v0.9.1
 Jalankan [backend](https://github.com/Amaburi/oratio-backend) di komputer yang sama. Buka http://localhost:5173 dengan npm run dev. Pada cek mikrofon aktifkan mikrofon dan tunggu HuBERT siap. Analisis suara lokal aktif otomatis dan dapat dimatikan. Coba berbicara selama 10 detik, jeda, lanjutkan, lalu jawab satu pertanyaan. Periksa Prediksi suara pada laporan dan unduh log sebelum memuat ulang.
 
 - WebSocket lokal ws://127.0.0.1:8000/v1/ser hanya selama presentasi, jawaban dan simpulan. PCM16 mono 16 kHz, jendela 2,5 detik, langkah 1,25 detik. Filter WebRTC VAD minimal 20 dari 125 frame 20 ms. Derau masih bisa lolos. Tidak ada penyimpanan audio oleh fitur ini.
-- Aturan percobaan jika bantuan humor aktif memakai tiga jendela berurutan dengan jumlah probabilitas marah dan sedih minimal 0,8, jeda pengingat 30 detik. Belum divalidasi untuk mahasiswa.
+- EMA α 0,35 direset tiap giliran atau nomor urut terputus. Label baru memerlukan dua skor EMA teratas berturut-turut ≥ 0,60 untuk kelas yang sama. Tanpa label aktif, skor ≥ 0,90 langsung diterima. Label yang turun di bawah 0,50 atau kehilangan posisi teratas ditahan satu jendela sebelum dilepas. Status belum pasti bukan kelas netral.
+- Humor eksperimental memerlukan empat jendela beruntun dengan kelas negatif stabil yang sama, skor mentah kelas itu ≥ 0,60 dan total EMA negatif ≥ 0,85. Maksimal sekali per presentasi atau nomor pertanyaan dan dua kali per sesi, jeda 60 detik. Tidak aktif saat simpulan atau label ditahan. Aturan belum dikalibrasi untuk mahasiswa.
+- JSON lokal memuat settings, requests (timeout, disconnected, turn_ended, late, applied atau alasan penolakan), rows (label dan probabilities mentah, ema, stable, held, confidence dan streak). Jalankan `node scripts/replay-ser.mjs oratio-ser.json` pada log v0.9.0 atau lebih baru untuk simulasi pada hasil yang diterapkan dengan bantuan aktif. Gunakan Node 24.
 - Log lokal mencatat milidetik pada jam peramban, ready merupakan estimasi waktu jendela lengkap, applied waktu permintaan pembaruan UI sebelum render. Hasil terlambat minimal 1 detik dibuang. P95 terbatas pada hasil yang dipakai sehingga tidak membuktikan target latensi sistem. Log tidak disinkronkan ke Supabase oleh modul SER.
 
 ## Ruang sidang v0.6

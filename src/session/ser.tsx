@@ -1,10 +1,31 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import wasm from "@echogarden/fvad-wasm/fvad.wasm?url";
-const labels = ["anger", "happiness", "sadness"] as const;
+import {
+  labels,
+  settings,
+  createFilter,
+  shouldHint,
+  type Scores,
+} from "./stability";
+type RequestLog = {
+  seq: number;
+  turn_id: string;
+  phase: string;
+  question: number | null;
+  ready: number;
+  sent: number;
+  received?: number;
+  status: string;
+  raw?: Scores;
+};
 export function newStats() {
   return {
     session_id: crypto.randomUUID(),
     skipped: 0,
+    version: "0.9.1",
+    settings,
+    requests: [] as RequestLog[],
+    reminders: [] as { phase: string; question: number | null; at: number }[],
     model: null as string | null,
     diagnostics: {
       mic: false,
@@ -16,7 +37,7 @@ export function newStats() {
       failures: [] as string[],
       lastReason: "",
     },
-    lastHint: -30000,
+
     rows: [] as {
       turn_id: string;
       seq: number;
@@ -32,6 +53,11 @@ export function newStats() {
       feature_ms: number;
       inference_ms: number;
       hint: boolean;
+      ema: Scores;
+      stable: string;
+      confidence: number;
+      streak: number;
+      held: boolean;
     }[],
   };
 }
@@ -101,13 +127,18 @@ export function useSer(
       ws: WebSocket | undefined,
       work: AudioWorkletNode | undefined,
       free = () => {};
-    let pending: { seq: number; ready: number; sent: number } | undefined,
-      streak = 0,
+    const filter = createFilter();
+    const question = page === "jawab" ? q + 1 : null;
+    let pending: RequestLog | undefined,
       until = 0;
     let timer = window.setTimeout(fail, 8000);
-    function close() {
+    function close(reason = "turn_ended") {
       if (dead) return;
       dead = true;
+      if (pending) {
+        pending.status = reason;
+        pending = undefined;
+      }
       abort.abort();
       clearTimeout(timer);
       if (work) {
@@ -121,7 +152,7 @@ export function useSer(
     function fail() {
       if (dead) return;
       diag.failures.push(pending ? "response" : stage);
-      close();
+      close("disconnected");
       set("Analisis terputus");
     }
     async function open() {
@@ -205,25 +236,47 @@ export function useSer(
               socket.readyState !== 1
             ) {
               s.skipped++;
-              streak = 0;
+
               diag.lastReason = voiced < 20 ? "vad" : "backpressure";
               set(voiced < 20 ? "Menunggu suara" : "Analisis tertunda");
               return;
             }
-            pending = { seq, ready, sent: performance.now() };
-            timer = window.setTimeout(fail, 5000);
-            socket.send(
-              JSON.stringify({
-                session_id: s.session_id,
-                turn_id,
-                seq,
-                record_start_ms: ready - 2500,
-                chunk_ready_ms: ready,
-                student_speaking: true,
-                speech_ok: true,
-              }),
-            );
-            socket.send(pcm);
+            pending = {
+              seq,
+              ready,
+              sent: performance.now(),
+              phase: page,
+              question,
+              turn_id,
+              status: "pending",
+            };
+            timer = window.setTimeout(() => {
+              if (pending) {
+                pending.status = "timeout";
+                pending = undefined;
+                diag.failures.push("response");
+                close();
+                set("Analisis terputus");
+              }
+            }, 5000);
+            try {
+              socket.send(
+                JSON.stringify({
+                  session_id: s.session_id,
+                  turn_id,
+                  seq,
+                  record_start_ms: ready - 2500,
+                  chunk_ready_ms: ready,
+                  student_speaking: true,
+                  speech_ok: true,
+                }),
+              );
+              socket.send(pcm);
+            } catch {
+              fail();
+              return;
+            }
+            s.requests.push(pending);
             lastActivity = performance.now();
             diag.sent++;
           };
@@ -235,7 +288,7 @@ export function useSer(
       socket.onmessage = (e) => {
         const received = performance.now(),
           r = pending;
-        if (dead || !r) return;
+        if (dead || !r || r.received !== undefined) return;
         let d;
         try {
           d = JSON.parse(e.data);
@@ -249,18 +302,23 @@ export function useSer(
         )
           return;
         diag.replies++;
-        pending = undefined;
+        r.received = received;
         clearTimeout(timer);
         const p = d.probabilities;
         if (
           d.status !== "ok" ||
+          Math.abs(labels.reduce((v, k) => v + p?.[k], 0) - 1) > 1e-5 ||
           !labels.every(
             (k) => Number.isFinite(p?.[k]) && p[k] >= 0 && p[k] <= 1,
           )
         ) {
-          streak = 0;
+          pending = undefined;
+          r.status =
+            d.status === "ok"
+              ? "invalid_scores"
+              : String(d.status).slice(0, 40);
           s.skipped++;
-          diag.lastReason = String(d.status).slice(0, 40);
+          diag.lastReason = r.status;
           set(
             d.status === "inference_failed"
               ? "Inferensi HuBERT gagal"
@@ -272,34 +330,44 @@ export function useSer(
           );
           return;
         }
+        r.raw = p;
         const label = labels.reduce((a, b) => (p[b] > p[a] ? b : a));
         requestAnimationFrame(() => {
           if (dead || !s) return;
+          pending = undefined;
           const applied = performance.now();
           if (applied - r.ready >= 1000) {
-            streak = 0;
+            r.status = "late";
             s.skipped++;
             diag.lastReason = "late";
             set("Hasil terlambat");
             return;
           }
-          streak = p.anger + p.sadness >= 0.8 ? streak + 1 : 0;
-          const hint = hints && streak >= 3 && applied - s.lastHint >= 30000;
+          r.status = "applied";
+          const decision = filter(r.seq, p);
+          const hint =
+            hints &&
+            shouldHint(decision.streak, page, question, applied, s.reminders);
           if (hint) {
-            s.lastHint = applied;
+            s.reminders.push({ at: applied, phase: page, question });
             until = applied + 6000;
-            streak = 0;
           }
           set(
             applied < until
               ? "Tarik napas dulu. Sidang ini nggak pakai sistem kebut semalam."
               : "HuBERT · prediksi " +
-                  { anger: "marah", sadness: "sedih", happiness: "senang" }[
-                    label
-                  ],
+                  {
+                    anger: "marah",
+                    sadness: "sedih",
+                    happiness: "senang",
+                    uncertain: "belum pasti",
+                  }[decision.stable],
           );
           s.rows.push({
-            ...r,
+            seq: r.seq,
+            ready: r.ready,
+            sent: r.sent,
+            ...decision,
             turn_id,
             phase: page,
             question: page === "jawab" ? q + 1 : null,
@@ -317,7 +385,7 @@ export function useSer(
     }
     set("Menghubungkan…");
     open().catch(fail);
-    return close;
+    return () => close();
   }, [input, on, active, page, q, retry, hints]);
   return {
     stats,
@@ -362,26 +430,36 @@ export function SerReport({ data }: { data?: Stats }) {
         memuat ulang halaman.
       </p>
     );
+  const missing = data.requests?.filter((r) => r.received === undefined).length;
   const download = (
-    <button
-      type="button"
-      onClick={() => {
-        const url = URL.createObjectURL(
-          new Blob([JSON.stringify(data, null, 2)], {
-            type: "application/json",
-          }),
-        );
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "oratio-ser.json";
-        document.body.append(a);
-        a.click();
-        a.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-      }}
-    >
-      Unduh log JSON tanpa audio
-    </button>
+    <>
+      {" "}
+      {missing !== undefined && (
+        <p>
+          {data.diagnostics.replies} dari {data.diagnostics.sent} respons
+          diterima · {missing} tanpa balasan sebelum koneksi ditutup
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          const url = URL.createObjectURL(
+            new Blob([JSON.stringify(data, null, 2)], {
+              type: "application/json",
+            }),
+          );
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "oratio-ser.json";
+          document.body.append(a);
+          a.click();
+          a.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }}
+      >
+        Unduh log JSON tanpa audio
+      </button>
+    </>
   );
   if (!data.rows.length) {
     const d = data.diagnostics;
@@ -428,6 +506,7 @@ export function SerReport({ data }: { data?: Stats }) {
         {rows.filter((x) => x.hint).length} pengingat
       </p>
       <p>
+        Prediksi mentah ·{" "}
         {labels
           .map(
             (k, i) =>
@@ -442,6 +521,20 @@ export function SerReport({ data }: { data?: Stats }) {
           .join(" · ")}
       </p>
       <p>
+        {data.settings && (
+          <>
+            Setelah stabilisasi ·{" "}
+            {["anger", "happiness", "sadness", "uncertain"]
+              .map(
+                (k, i) =>
+                  ["Marah", "Senang", "Sedih", "Belum pasti"][i] +
+                  " " +
+                  rows.filter((x) => x.stable === k).length,
+              )
+              .join(" · ")}
+            <br />
+          </>
+        )}
         Estimasi p95 untuk hasil yang ditampilkan saja, dari audio siap{" "}
         {Math.round(p95)} ms dan dari awal jendela {Math.round(p95 + 2500)} ms.
         Prediksi model tidak menentukan kondisi emosimu atau kualitas jawaban.
