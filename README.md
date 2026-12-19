@@ -40,11 +40,15 @@ Uji dengan npm run preview di localhost port 4173 dan python tests/room.py (Play
 ## Naskah v0.7
 Pada Atur sidangmu, pilih PDF presentasi untuk ditayangkan dan PDF naskah untuk bahan tiga pertanyaan. Keduanya opsional dan dibaca terpisah oleh PDF.js. Batas naskah 32 MB, 300 halaman, 1,5 juta karakter. Gunakan PDF dengan lapisan teks. Nomor sumber mengikuti urutan halaman PDF termasuk sampul.
 
-Pencarian kalimat dan templat pertanyaan berbasis aturan lokal. Cek relevansi sebelum mulai, terutama pada tata letak multikolom. Ganti kutipan bila ada alternatif. Topik tanpa bukti menggunakan pertanyaan umum. Belum ada OCR, Ollama, atau analisis jawaban lisan. Pertanyaan khusus dibacakan hanya jika suara Indonesia lokal tersedia dan dipilih. MP3 standar tidak digunakan untuk pertanyaan khusus.
+Pencarian kalimat dan templat pertanyaan berbasis aturan lokal. Cek relevansi sebelum mulai, terutama pada tata letak multikolom. Ganti kutipan bila ada alternatif. Topik tanpa bukti menggunakan pertanyaan umum. Tidak ada OCR. Pertanyaan naskah yang menyebut istilah khusus dapat disertai versi lisan yang lebih umum.
 
 Saat pengguna menyimpan laporan, Supabase menerima pertanyaan, petunjuk, topik dan nomor halaman bersama ringkasan sesi. PDF, kutipan dan log SER tetap lokal. Muat ulang menghapus kutipan. Jalankan python tests/manuscript.py dengan Vite preview, Playwright Chromium dan ReportLab.
 
-## Tanya jawab dinamis v0.8
-Aktifkan fitur opsional di Atur sidangmu setelah mengikuti petunjuk pada repo oratio-backend. Tetap gunakan localhost port 5173. Selesaikan jawaban utama untuk membuka transkrip. Koreksi teks atau ketik manual, lalu minta satu pendalaman atau lanjut. Setelah menjawab pendalaman, sesi kembali ke pertanyaan utama berikutnya. Maksimal tiga pendalaman untuk tiga pertanyaan utama. SER tetap independen. Untuk pertanyaan dinamis gunakan pembaca bahasa Indonesia lokal bila tersedia atau baca teks.
+## Tanya jawab langsung v0.8.1
+Dengan mikrofon aktif, dialog lokal berjalan otomatis. Ikuti petunjuk Whisper dan Ollama pada repo backend v0.8. Gunakan localhost port 5173. Sebelum mulai, Dengarkan Pak Arif memutar sampel Budi. Saat sesi tanya jawab, suara penguji selesai sebelum mikrofon dibuka. Bila browser memblokir suara, tekan Ulangi.
 
-Audio transkripsi dikumpulkan tanpa tumpang tindih selama jawaban utama saja hingga dua menit. Potongan SER tetap terpisah. Naskah penuh tidak dikirim. Kutipan terpilih dan jawaban yang disetujui pengguna diproses backend lokal. Laporan lokal memuat pertanyaan pendalaman dan durasi, tanpa transkrip penuh. Pendalaman beserta kutipan jawaban dikecualikan dari sinkronisasi Supabase. Durasi per soal mencakup pendalaman yang dijawab. Uji browser dengan python tests/dialogue.py terhadap Vite preview. Pengujian itu mengganti respons layanan dengan data simulasi.
+WebRTC VAD mendeteksi sedikitnya 0,5 detik aktivitas suara dan sekitar dua detik hening. Jeda berpikir yang panjang bisa mengakhiri giliran. Dalam ruangan bising gunakan Selesai menjawab. Batas dua menit per giliran. Setelah jawaban utama, audio PCM diproses Whisper lalu transkrip, judul, pertanyaan dan kutipan terkait diproses otomatis di backend lokal. Tidak ada halaman koreksi. Matikan mikrofon untuk latihan manual. Analisis emosi tetap opsional dan independen.
+
+Suara Budi menggunakan MP3 HeyGen yang sudah dibuat dan dikemas di frontend. Tidak ada panggilan HeyGen saat latihan. Untuk pertanyaan unik Ollama, Pak Arif mengucapkan pengantar dan pertanyaan lengkap tampil di layar. Respons cadangan tetap tersedia jika model tidak siap atau respons melewati 18 detik. Setiap pertanyaan utama memiliki maksimal satu pendalaman. Pertanyaan pendalaman, potongan jawaban dan log SER dikecualikan dari sinkronisasi Supabase.
+
+Jalankan python tests/dialogue.py pada Vite preview untuk menguji pergantian otomatis memakai audio sintetis dan respons layanan simulasi.

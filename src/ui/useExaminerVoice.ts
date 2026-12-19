@@ -1,141 +1,77 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { qs } from "../session/report";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-
+function mainClip(question: string, index: number) {
+  const normal = qs.indexOf(question);
+  if (normal >= 0) return normal + 1;
+  if (question.includes("latensi")) return 7;
+  if (question.includes("akurasi")) return 8;
+  if (question.includes("kecemasan")) return 9;
+  return index + 4;
+}
 export function useExaminerVoice(
   page: string,
   question: string,
-  enabled: boolean,
+  index: number,
+  follow: number | undefined,
+  onDone: () => void,
 ) {
-  const synth = window.speechSynthesis;
-  const [voices, list] = useState<SpeechSynthesisVoice[]>([]);
-  const [choice, select] = useState("");
   const [speaking, show] = useState(false);
   const [error, warn] = useState("");
-  const current = useRef<SpeechSynthesisUtterance | null>(null);
-  useEffect(() => {
-    if (!synth) return;
-    const refresh = () =>
-      list(synth.getVoices().filter((v) => /^id([-_]|$)/i.test(v.lang)));
-    refresh();
-    synth.addEventListener("voiceschanged", refresh);
-    return () => synth.removeEventListener("voiceschanged", refresh);
-  }, [synth]);
-  const voice =
-    voices.find((v) => v.voiceURI === choice) ??
-    voices.find((v) => /ardi|andika/i.test(v.name)) ??
-    voices.find((v) => v.localService) ??
-    voices[0];
-  const clip = useRef<HTMLAudioElement | null>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
   const timer = useRef<number>(0);
-  const [local, setLocal] = useState(false);
+  const done = useRef(onDone);
+  const generation = useRef(0);
+  useLayoutEffect(() => {
+    done.current = onDone;
+  });
   function stop() {
+    generation.current++;
     clearTimeout(timer.current);
-    const audio = clip.current;
-    clip.current = null;
-    audio?.pause();
-    if (current.current) {
-      current.current = null;
-      synth?.cancel();
+    const audio = player.current;
+    if (audio) {
+      audio.onended = null;
+      audio.onplaying = null;
+      audio.pause();
     }
     show(false);
   }
-  function playLocal() {
+  function play(id: number, advance = false) {
     stop();
     warn("");
-    const index = page === "tanya" ? qs.indexOf(question) + 1 : 0;
-    if (page === "tanya" && !index) {
-      warn("Audio belum tersedia untuk pertanyaan ini.");
-      return;
-    }
-    const audio = new Audio("/voice/" + index + ".mp3");
-    clip.current = audio;
+    const token = generation.current;
+    const audio = player.current ?? (player.current = new Audio());
+    audio.src = "/budi/" + id + ".mp3";
     audio.onplaying = () => {
-      if (clip.current === audio) show(true);
+      if (generation.current === token) show(true);
     };
     audio.onended = () => {
-      if (clip.current === audio) stop();
+      if (generation.current !== token) return;
+      show(false);
+      if (advance)
+        timer.current = window.setTimeout(() => {
+          if (generation.current === token) done.current();
+        }, 300);
     };
     void audio.play().catch(() => {
-      if (clip.current === audio) {
-        stop();
-        warn(
-          "Audio belum bisa diputar. Tekan Putar audio lokal dan cek volume tab.",
-        );
+      if (generation.current === token) {
+        show(false);
+        warn("Suara belum diputar. Tekan Ulangi atau langsung jawab.");
       }
     });
   }
-  function speak(text: string) {
-    stop();
-    warn("");
-    if (page === "tanya" && !qs.includes(question) && !voice?.localService) {
-      warn(
-        "Pertanyaan naskah tersedia dalam teks. Untuk suara, pilih suara Indonesia di perangkat.",
-      );
-      return;
-    }
-    if (
-      (local && (page !== "tanya" || qs.includes(question))) ||
-      !voice ||
-      !synth ||
-      !window.SpeechSynthesisUtterance
-    ) {
-      playLocal();
-      return;
-    }
-    if (synth.paused) synth.resume();
-    const line = new SpeechSynthesisUtterance(text);
-    current.current = line;
-    line.lang = "id-ID";
-    if (voice) line.voice = voice;
-    line.rate = 0.9;
-    line.pitch = 0.86;
-    line.onstart = () => {
-      if (current.current === line) {
-        clearTimeout(timer.current);
-        show(true);
-      }
-    };
-    line.onend = () => {
-      if (current.current === line) {
-        current.current = null;
-        show(false);
-      }
-    };
-    const fallback = () => {
-      if (current.current === line) playLocal();
-    };
-    line.onerror = fallback;
-    timer.current = window.setTimeout(fallback, 3000);
-    try {
-      synth.speak(line);
-    } catch {
-      fallback();
-    }
-  }
-  function useLocal() {
-    setLocal(true);
-    playLocal();
-  }
-  // Cancel synchronously before the microphone effect enables the student track.
+  const clip = follow ?? mainClip(question, index);
   useLayoutEffect(() => {
     warn("");
+    if (page === "tanya") play(clip, true);
+    if (page === "review")
+      timer.current = window.setTimeout(() => play(16), 250);
     return stop;
-  }, [page, question, enabled, choice]);
-  useEffect(() => {
-    if (page === "tanya" && enabled) speak("Saudara, " + question);
-  }, [page, question, enabled]);
+  }, [page, clip, question]);
   return {
-    voices,
-    voice,
-    local,
-    useLocal,
-    select: (id: string) => {
-      setLocal(id === "local");
-      select(id);
-    },
     speaking,
     error,
-    speak,
     stop,
+    repeat: () => play(clip, true),
+    preview: () => play(15),
   };
 }

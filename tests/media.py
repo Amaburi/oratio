@@ -20,13 +20,7 @@ with sync_playwright() as pw:
         t.set_default_timeout(5000)
         t.on("pageerror",lambda e: print("Page error",e))
         t.add_init_script("""
-        window.spoken=[];
-        const mock=new EventTarget();
-        mock.getVoices=()=>[{name:"Ardi",lang:"id-ID",voiceURI:"mock",localService:true}];
-        mock.speak=line=>{window.spoken.push([line.lang,line.rate,window.track?.enabled]);line.onstart()};
-        mock.cancel=()=>{window.cancelled=window.track?.enabled};
-        Object.defineProperty(window,"speechSynthesis",{value:mock});
-        window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+        window.Audio=class extends Audio {constructor(){super();window.clip=this}};
         navigator.mediaDevices.getUserMedia=async options=>{
         const ctx=new AudioContext();await ctx.resume();const source=ctx.createOscillator();const out=ctx.createMediaStreamDestination();source.connect(out);source.start();window.ctx=ctx;const stream=out.stream;window.track=stream.getAudioTracks()[0];return stream}""")
         t.goto("http://localhost:4173")
@@ -39,7 +33,7 @@ with sync_playwright() as pw:
         t.get_by_text("PDF tidak bisa",exact=False).wait_for()
         choose(pdf())
         t.get_by_text("Halaman 1 / 5").wait_for()
-        click("Bacakan pertanyaan Pak Arif","Dengarkan contoh","Hentikan contoh")
+        click("Dengarkan Pak Arif","Hentikan contoh")
         click("Periksa mikrofon","Aktifkan mikrofon")
         t.get_by_text("Sinyal terdeteksi").wait_for()
         click("Mulai presentasi")
@@ -56,11 +50,11 @@ with sync_playwright() as pw:
         click("Tanya jawab")
         t.wait_for_function("!window.track.enabled")
         t.get_by_text("Hentikan suara",exact=True).wait_for()
-        assert t.evaluate("window.spoken.at(-1)")==["id-ID",0.9,False]
+        assert t.evaluate("clip.src.endsWith('/budi/1.mp3') && !track.enabled")
         click("Mulai menjawab")
-        assert t.evaluate("window.cancelled") is False
+        assert t.evaluate("clip.paused")
         t.wait_for_function("window.track.enabled")
-        click("Selesai menjawab","Lewati","Lewati")
+        click("Selesai menjawab","Lewati","Lewati","Lewati")
         t.wait_for_function("window.track.readyState==='ended'")
         with t.expect_download() as download:
             click("Unduh log JSON tanpa audio")
@@ -80,13 +74,13 @@ with sync_playwright() as pw:
     t.set_default_timeout(5000)
     t.add_init_script("""
     Object.defineProperty(window,"speechSynthesis",{value:undefined});
-    window.Audio=class extends Audio {constructor(url){super(url);window.clip=this}};
+    window.Audio=class extends Audio {constructor(url){super();window.clip=this}};
     """)
     t.goto("http://localhost:4173")
-    click("Coba sebagai tamu","Siapkan latihan","Bacakan pertanyaan Pak Arif","Putar audio lokal")
+    click("Coba sebagai tamu","Siapkan latihan","Dengarkan Pak Arif")
     t.wait_for_function("clip.currentTime>0.1 && !clip.paused")
     click("Periksa mikrofon","Lanjut tanpa mikrofon","Tanya jawab")
     t.wait_for_function("clip.src.endsWith('/1.mp3') && clip.currentTime>0.1")
     click("Mulai menjawab")
     t.wait_for_function("clip.paused")
-    print("Local MP3 fallback OK")
+    print("Budi MP3 OK")

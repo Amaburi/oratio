@@ -1,78 +1,91 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Prompt } from "../session/manuscript";
+import wasm from "@echogarden/fvad-wasm/fvad.wasm?url";
 export type Follow = {
   question: string;
   anchor: string;
   stt_ms?: number;
-  llm_ms: number;
+  llm_ms?: number;
   duration?: number;
+  clip: number;
 };
 const limit = 16000 * 120;
 const api = "http://127.0.0.1:8000/v1/";
 type Input = { ctx: AudioContext; node: AnalyserNode };
-export function useDialogue(page: string, input: Input | null, index: number) {
-  const [enabled, enable] = useState(false);
-  const [text, edit] = useState("");
-  const [status, set] = useState("");
-  const [busy, wait] = useState(false);
+export function useDialogue(
+  page: string,
+  input: Input | null,
+  index: number,
+  title: string,
+  item: Prompt,
+  done: () => void,
+  show: () => void,
+) {
   const [follow, change] = useState<Follow | null>(null);
   const [duration, elapsed] = useState<number | null>(null);
   const [history, record] = useState<Record<number, Follow>>({});
-  const pcm = useRef<Int16Array[]>([]);
-  const samples = useRef(0);
-  const latency = useRef<number | undefined>(undefined);
-  const request = useRef<AbortController | null>(null);
-  function cancel() {
-    request.current?.abort();
-    request.current = null;
-    wait(false);
-  }
+  const pcm = useRef<Int16Array[]>([]),
+    samples = useRef(0);
+  const end = useRef(done);
+  useLayoutEffect(() => {
+    end.current = done;
+  });
   function clear() {
-    cancel();
     pcm.current = [];
     samples.current = 0;
-    latency.current = undefined;
-    edit("");
     change(null);
     elapsed(null);
-    set("");
   }
   function reset() {
     clear();
     record({});
   }
   useLayoutEffect(() => {
-    if (page !== "review") return;
-    return () => {
-      cancel();
-      set("");
-    };
-  }, [page]);
-  useLayoutEffect(() => {
-    if (!enabled || follow || page !== "jawab" || !input) return;
+    if (page !== "jawab" || !input) return;
     const { ctx, node } = input;
     let work: AudioWorkletNode | undefined,
-      closed = false;
+      closed = false,
+      free = () => {};
     async function connect() {
-      if (ctx.sampleRate !== 16000 || !ctx.audioWorklet) throw Error();
-      await ctx.audioWorklet.addModule("/answer.js");
+      const [m] = await Promise.all([
+        import("@echogarden/fvad-wasm").then((x) =>
+          x.default({ locateFile: () => wasm }),
+        ),
+        ctx.audioWorklet.addModule("/answer.js"),
+      ]);
       if (closed) return;
+      const v = m._fvad_new(),
+        ptr = m._malloc(640);
+      free = () => {
+        m._fvad_free(v);
+        m._free(ptr);
+      };
+      m._fvad_set_sample_rate(v, 16000);
+      let voiced = 0,
+        silence = 0,
+        finished = false;
       work = new AudioWorkletNode(ctx, "oratio-answer", {
         channelCount: 1,
         channelCountMode: "explicit",
       });
       work.port.onmessage = ({ data }: { data: Int16Array }) => {
-        if (closed || samples.current >= limit) return;
-        const block = data.subarray(0, limit - samples.current);
-        pcm.current.push(block);
-        samples.current += block.length;
-        if (samples.current === limit)
-          set("Batas dua menit tercapai. Lengkapi transkrip secara manual.");
+        if (closed || finished) return;
+        if (!follow) pcm.current.push(data);
+        samples.current += data.length;
+        m.HEAP16.set(data, ptr / 2);
+        if (m._fvad_process(v, ptr, 320) === 1) {
+          voiced++;
+          silence = 0;
+        } else silence++;
+        if ((voiced >= 25 && silence >= 100) || samples.current >= limit) {
+          finished = true;
+          end.current();
+        }
       };
       node.connect(work).connect(ctx.destination);
     }
     connect().catch(() => {
-      if (!closed) set("Audio tidak tersedia. Ketik jawaban setelah selesai.");
+      /* The manual finish button remains available. */
     });
     return () => {
       closed = true;
@@ -81,125 +94,128 @@ export function useDialogue(page: string, input: Input | null, index: number) {
         work.disconnect();
         work.port.close();
       }
+      free();
     };
-  }, [enabled, follow, page, input, index]);
+  }, [page, input, index, follow]);
   useLayoutEffect(() => {
-    if (!["review", "jawab", "jeda", "akhiri", "bantu", "tanya"].includes(page))
+    if (
+      page === "jeda" ||
+      page === "akhiri" ||
+      page === "bantu" ||
+      page === "jawab" ||
+      page === "tanya"
+    )
+      return;
+    if (page !== "review") {
       clear();
-  }, [page]);
-  async function post(
-    path: string,
-    body: BodyInit,
-    done: (result: any) => void,
-  ) {
-    cancel();
-    const c = new AbortController();
-    request.current = c;
-    const speech = path === "transcribe";
-    const timer = window.setTimeout(() => c.abort(), speech ? 120000 : 70000);
-    wait(true);
-    set(
-      speech
-        ? "Whisper sedang menyalin jawaban…"
-        : "Pak Arif sedang menyusun pertanyaan…",
-    );
-    try {
-      const res = await fetch(api + path, {
-        method: "POST",
-        headers: {
-          "Content-Type": speech
-            ? "application/octet-stream"
-            : "application/json",
-        },
-        body,
-        signal: c.signal,
-        redirect: "error",
-        credentials: "omit",
-      });
-      const data = await res.json();
-      if (request.current !== c) return;
-      if (!res.ok) {
-        set(
-          res.status === 429
-            ? "Backend masih sibuk. Coba lagi sebentar."
-            : speech
-              ? res.status === 422
-                ? "Ucapan belum terbaca. Ketik jawaban di bawah."
-                : "Whisper belum siap. Ketik jawaban di bawah."
-              : res.status === 502
-                ? "Pertanyaan belum sesuai jawaban. Coba lagi atau lanjutkan."
-                : "Cek Ollama dan model qwen2.5:3b, lalu coba lagi.",
-        );
-        return;
-      }
-      set("");
-      done(data);
-    } catch {
-      if (request.current === c)
-        set(
-          "Layanan lokal tidak merespons. Cek backend atau lanjut tanpa pertanyaan lanjutan.",
-        );
-    } finally {
-      clearTimeout(timer);
-      if (request.current === c) {
-        request.current = null;
-        wait(false);
-      }
-    }
-  }
-  function review(seconds: number) {
-    elapsed(seconds);
-    const total = samples.current;
-    const audio = new Int16Array(total);
-    let offset = 0;
-    for (const block of pcm.current) {
-      audio.set(block, offset);
-      offset += block.length;
-    }
-    pcm.current = [];
-    samples.current = 0;
-    if (total < 8000) {
-      set("Ketik jawaban karena audio terlalu pendek atau mikrofon mati.");
       return;
     }
-    void post("transcribe", audio.buffer, (data) => {
-      if (typeof data.text !== "string") throw Error();
-      edit(data.text.slice(0, 3000));
-      latency.current = data.stt_ms;
-      if (data.truncated || total >= limit)
-        set("Sebagian jawaban terpotong. Periksa dan lengkapi teks.");
-    });
-  }
-  function ask(title: string, item: Prompt, show: () => void) {
-    const answer = text.trim();
-    void post(
-      "follow-up",
-      JSON.stringify({
-        title: title.slice(0, 300),
-        question: item.question,
-        passage: item.quote ?? "",
-        answer,
-      }),
-      (data) => {
-        if (
-          typeof data.question !== "string" ||
-          !data.anchor ||
-          !answer.toLowerCase().includes(data.anchor.toLowerCase())
-        )
-          throw Error();
-        const f: Follow = {
-          question: data.question,
-          anchor: data.anchor,
-          stt_ms: latency.current,
-          llm_ms: data.llm_ms,
-        };
-        record((h) => ({ ...h, [index]: f }));
-        change(f);
-        edit("");
-        show();
-      },
-    );
-  }
+    const started = performance.now();
+    const c = new AbortController();
+    let expired = false;
+    const timer = window.setTimeout(() => {
+      expired = true;
+      c.abort();
+    }, 18000);
+    async function respond() {
+      const buffer = new Int16Array(samples.current);
+      let offset = 0;
+      for (const a of pcm.current) {
+        buffer.set(a, offset);
+        offset += a.length;
+      }
+      let clip = [11, 12, 13][index];
+      let result: Follow = {
+        anchor: "",
+        clip,
+        question: [
+          "Sebentar, bisa berikan satu contoh konkret dari penelitian Saudara?",
+          "Kalau batasan itu berubah, bagaimana pengaruhnya terhadap kesimpulan Saudara?",
+          "Bagaimana Saudara memastikan hasilnya tetap konsisten ketika pengujian diulang?",
+        ][index],
+      };
+      try {
+        if (buffer.length < 8000) throw Error();
+        const stt = await fetch(api + "transcribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: buffer.buffer,
+          signal: c.signal,
+          redirect: "error",
+        });
+        if (!stt.ok) throw Error();
+        const { text, stt_ms } = await stt.json();
+        result.stt_ms = stt_ms;
+        if (typeof text !== "string" || text.trim().length < 12) throw Error();
+        if (/(?:begini|begitu)(?:[ ,.-]+(?:begini|begitu)){2,}/i.test(text)) {
+          result = {
+            ...result,
+            clip: 11,
+            question:
+              "Sebentar, bisa berikan satu contoh konkret dari penelitian Saudara?",
+          };
+        } else if (
+          /metode|algoritma|pendekatan/i.test(text) &&
+          /paling sesuai|paling tepat|terbaik/i.test(text)
+        ) {
+          result = {
+            ...result,
+            clip: 15,
+            question:
+              "Apa yang membuat Saudara yakin metode ini paling sesuai? Coba jelaskan dengan satu contoh saja.",
+          };
+        } else {
+          const res = await fetch(api + "follow-up", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: title.slice(0, 300),
+              question: item.question,
+              passage: item.quote ?? "",
+              answer: text.slice(0, 3000),
+            }),
+            signal: c.signal,
+            redirect: "error",
+          });
+          if (!res.ok) throw Error();
+          const d = await res.json();
+          if (
+            typeof d.question === "string" &&
+            d.anchor &&
+            text.toLowerCase().includes(d.anchor.toLowerCase())
+          )
+            result = {
+              ...result,
+              anchor: d.anchor,
+              question: d.question,
+              clip: 10,
+              llm_ms: d.llm_ms,
+            };
+        }
+      } catch {
+        /* Use a spoken follow-up when the local services are unavailable. */
+      } finally {
+        clearTimeout(timer);
+      }
+      const elapsedMs = performance.now() - started;
+      if (elapsedMs >= 250 && elapsedMs < 1620)
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, 1620 - elapsedMs),
+        );
+      if (c.signal.aborted && !expired) return;
+      pcm.current = [];
+      samples.current = 0;
+      record((h) => ({ ...h, [index]: result }));
+      change(result);
+      show();
+    }
+    void respond();
+    return () => {
+      clearTimeout(timer);
+      expired = false;
+      c.abort();
+    };
+  }, [page, index]);
   function finish(seconds: number) {
     const updated = follow
       ? { ...history, [index]: { ...follow, duration: seconds } }
@@ -208,19 +224,5 @@ export function useDialogue(page: string, input: Input | null, index: number) {
     clear();
     return updated;
   }
-  return {
-    enabled,
-    enable,
-    text,
-    edit,
-    busy,
-    status,
-    reset,
-    review,
-    ask,
-    history,
-    follow,
-    duration,
-    finish,
-  };
+  return { reset, review: elapsed, history, follow, duration, finish };
 }

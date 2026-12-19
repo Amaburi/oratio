@@ -46,9 +46,8 @@ export const OratioLatihanLengkap = ({
   const [guest, G] = useState(!owner),
     [title, T] = useState("Pengenalan emosi dari sinyal suara"),
     [mins, M] = useState(10),
-    [deck, D] = useState(true),
-    [hint, H] = useState(true),
-    [sound, S] = useState(false),
+    [deck] = useState(true),
+    [hint] = useState(true),
     [slide, L] = useState(0),
     [wide, W] = useState(false),
     [sesi, B] = useState<Session[]>(initial),
@@ -61,7 +60,15 @@ export const OratioLatihanLengkap = ({
   const thesis = useManuscript();
   const [plan, freeze] = useState(standard);
   const audio = useInput(p, live);
-  const dialogue = useDialogue(p, audio.input, q);
+  const dialogue = useDialogue(
+    p,
+    audio.input,
+    q,
+    title,
+    plan[q],
+    finishSpeech,
+    () => go("tanya"),
+  );
   const question = dialogue.follow?.question ?? plan[q].question;
   const ser = useSer(audio.input, p, q, hint);
   useEffect(() => {
@@ -91,7 +98,28 @@ export const OratioLatihanLengkap = ({
   );
   const dark = live || p === "awal";
   useEffect(() => setNotice(""), [p, idx]);
-  const examiner = useExaminerVoice(p, question, sound);
+  function startAnswer() {
+    if (p !== "tanya") return;
+    Begun((a) => (a.includes(q) ? a : [...a, q]));
+    K(time);
+    go("jawab");
+  }
+  function finishSpeech() {
+    if (p !== "jawab") return;
+    if (!dialogue.follow && audio.input) {
+      dialogue.review(time - start);
+      go("review");
+    } else next(time - start);
+  }
+  const examiner = useExaminerVoice(
+    p,
+    question,
+    q,
+    dialogue.follow?.clip,
+    () => {
+      if (audio.input) startAnswer();
+    },
+  );
   useEffect(() => {
     if (!["slide", "jawab"].includes(p)) return;
     let id = setInterval(() => dispatch({ type: "tick" }), 1000);
@@ -203,7 +231,9 @@ export const OratioLatihanLengkap = ({
       className={
         "ot " +
         (dark ? "dark " : "") +
-        (p === "awal" || p === "tanya" || p === "jawab" ? "hall " : "") +
+        (p === "awal" || p === "review" || p === "tanya" || p === "jawab"
+          ? "hall "
+          : "") +
         p
       }
     >
@@ -378,74 +408,19 @@ export const OratioLatihanLengkap = ({
               )}
               <button onClick={() => pdf.select(null)}>Lepas PDF</button>
             </>
-          ) : (
-            <label>
-              <input type="checkbox" checked={deck} onChange={() => D(!deck)} />{" "}
-              Gunakan empat slide contoh
-            </label>
-          )}
+          ) : null}
           {thesis.ui}
-          <label>
-            <input
-              type="checkbox"
-              checked={dialogue.enabled}
-              onChange={(e) => dialogue.enable(e.target.checked)}
-            />{" "}
-            Tanya jawab dinamis · lokal
-          </label>
-          {dialogue.enabled && (
-            <p>
-              Setelah setiap jawaban utama, maksimal dua menit audio dikirim ke
-              Whisper di komputer ini. Periksa atau ketik transkrip sebelum
-              mengirimnya bersama judul, pertanyaan dan kutipan ke Ollama lokal.
-              Satu pertanyaan lanjutan per jawaban. Transkrip tidak masuk
-              laporan. Pertanyaan lanjutan hanya tersedia di sesi lokal.
-            </p>
-          )}
-          <label>
-            <input type="checkbox" checked={hint} onChange={() => H(!hint)} />{" "}
-            Aktifkan bantuan humor
-          </label>
-          <label>
-            <input type="checkbox" checked={sound} onChange={() => S(!sound)} />{" "}
-            Bacakan pertanyaan Pak Arif
-          </label>
-          {sound && (
-            <div>
-              {examiner.voices.length ? (
-                <label>
-                  Suara bahasa Indonesia
-                  <select
-                    value={examiner.local ? "local" : examiner.voice?.voiceURI}
-                    onChange={(e) => examiner.select(e.target.value)}
-                  >
-                    <option value="local">Audio lokal Oratio</option>
-                    {examiner.voices.map((v) => (
-                      <option key={v.voiceURI} value={v.voiceURI}>
-                        {v.name}
-                        {v.localService ? " · perangkat" : " · daring"}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <p>Contoh dan pertanyaan menggunakan audio lokal Oratio.</p>
-              )}
-              <button
-                onClick={() =>
-                  examiner.speaking
-                    ? examiner.stop()
-                    : examiner.speak(
-                        "Baik, Saudara. Silakan mulai presentasi Anda. Jelaskan kontribusi utama penelitian ini.",
-                      )
-                }
-              >
-                {examiner.speaking ? "Hentikan contoh" : "Dengarkan contoh"}
-              </button>
-              <button onClick={examiner.useLocal}>Putar audio lokal</button>
-              <p role="status">{examiner.error}</p>
-            </div>
-          )}
+          <p>
+            Pak Arif akan membacakan pertanyaan. Saat kamu berhenti bicara
+            sekitar dua detik, ia akan menanggapi.
+          </p>
+          <button
+            onClick={examiner.speaking ? examiner.stop : examiner.preview}
+          >
+            <Volume2 />
+            {examiner.speaking ? "Hentikan contoh" : "Dengarkan Pak Arif"}
+          </button>
+          {examiner.error && <p role="status">{examiner.error}</p>}
           {thesis.busy || (pdf.file && !pdf.doc)
             ? null
             : title.trim()
@@ -460,10 +435,10 @@ export const OratioLatihanLengkap = ({
           <small>Persiapan · 02 / 02</small>
           <h1>Cek mikrofon</h1>
           <p>
-            Ucapkan judul skripsimu untuk mengecek level suara. Audio diproses
-            lokal saat pengecekan. Jika analisis diaktifkan, potongan suara
-            dikirim ke server di komputer ini selama presentasi dan jawaban.
-            Mikrofon dibisukan saat jeda dan giliran penguji.
+            Saat mikrofon aktif, jawaban utama hingga dua menit diproses oleh
+            Whisper di komputer ini. Ollama lokal menerima transkrip, judul,
+            pertanyaan dan kutipan terkait. Mikrofon dibisukan saat Pak Arif
+            berbicara. Analisis emosi tetap opsional.
           </p>
           {control}
           {audio.input
@@ -525,40 +500,7 @@ export const OratioLatihanLengkap = ({
             {btn("Tanya jawab", () => go("tanya"))}
           </nav>
         </main>
-      ) : p === "review" ? (
-        <main className="short">
-          <small>Jawaban {q + 1} dari 3 · Mikrofon dibisukan</small>
-          <h1>Periksa jawaban</h1>
-          <p>{plan[q].question}</p>
-          <label>
-            Transkrip jawaban
-            <textarea
-              rows={6}
-              disabled={dialogue.busy}
-              maxLength={3000}
-              value={dialogue.text}
-              onChange={(e) => dialogue.edit(e.target.value)}
-              placeholder="Ketik atau koreksi jawaban di sini"
-            />
-          </label>
-          <p role="status">
-            {dialogue.status ||
-              "Minimal 12 karakter. Hapus informasi pribadi sebelum melanjutkan."}
-          </p>
-          <nav>
-            <button
-              className="primary"
-              disabled={dialogue.busy || dialogue.text.trim().length < 12}
-              onClick={() => dialogue.ask(title, plan[q], () => go("tanya"))}
-            >
-              Ajukan pertanyaan lanjutan
-            </button>
-            <button onClick={() => next(0)}>
-              Lanjut tanpa pertanyaan lanjutan
-            </button>
-          </nav>
-        </main>
-      ) : p === "tanya" || p === "jawab" ? (
+      ) : p === "tanya" || p === "jawab" || p === "review" ? (
         <>
           <main className="portrait">
             <ExaminerRoom
@@ -572,56 +514,41 @@ export const OratioLatihanLengkap = ({
                 {examiner.speaking ? " sedang berbicara" : ""}
               </small>
               <h1>{question}</h1>
-              {dialogue.follow && (
+              {dialogue.follow?.anchor && (
                 <p>Merujuk jawabanmu “{dialogue.follow.anchor}”</p>
               )}
               <Evidence item={plan[q]} key={q} />
               {examiner.error && <p role="status">{examiner.error}</p>}
-              {p === "tanya" ? (
+              {p === "review" ? (
+                <p role="status">Pak Arif sedang menanggapi…</p>
+              ) : p === "tanya" ? (
                 <nav>
-                  {btn("Mulai menjawab", () => {
-                    Begun((a) => [...a, q]);
-                    K(time);
-                    go("jawab");
-                  })}
+                  {btn("Mulai menjawab", startAnswer)}
                   <button
-                    onClick={() =>
-                      examiner.speaking
-                        ? examiner.stop()
-                        : examiner.speak(question)
+                    onClick={
+                      examiner.speaking ? examiner.stop : examiner.repeat
                     }
                   >
                     <Volume2 />
                     {examiner.speaking ? "Hentikan suara" : "Ulangi"}
                   </button>
-                  {!dialogue.follow && !plan[q].page && (
-                    <button onClick={examiner.useLocal}>
-                      Putar audio lokal
-                    </button>
-                  )}
                 </nav>
               ) : (
                 <>
                   {control}
-                  <p>
-                    Latihan lisan · {clock(time - start)} ·{" "}
-                    {dialogue.enabled && !dialogue.follow
-                      ? "Transkripsi lokal"
-                      : "Tanpa rekaman"}
+                  <p role="status">
+                    {audio.input
+                      ? "Pak Arif mendengarkan"
+                      : "Latihan tanpa mikrofon"}{" "}
+                    · {clock(time - start)}
                   </p>
-                  {dialogue.status && <p role="status">{dialogue.status}</p>}
-                  {btn("Selesai menjawab", () => {
-                    if (dialogue.enabled && !dialogue.follow) {
-                      dialogue.review(time - start);
-                      go("review");
-                    } else next(time - start);
-                  })}
+                  {btn("Selesai menjawab", finishSpeech)}
                 </>
               )}
             </div>
           </main>
           <footer>
-            {hint && (
+            {hint && p !== "review" && (
               <button
                 onClick={() => {
                   F(p);
@@ -632,7 +559,7 @@ export const OratioLatihanLengkap = ({
                 Butuh petunjuk?
               </button>
             )}
-            <button onClick={() => next(-1)}>
+            <button onClick={() => next(p === "review" ? 0 : -1)}>
               Lewati <ArrowRight size={16} />
             </button>
           </footer>
@@ -710,7 +637,10 @@ export const OratioLatihanLengkap = ({
                     {rep.followups[i].stt_ms == null
                       ? "manual"
                       : rep.followups[i].stt_ms + " ms"}{" "}
-                    · Ollama {rep.followups[i].llm_ms} ms
+                    ·{" "}
+                    {rep.followups[i].llm_ms == null
+                      ? "Pertanyaan cadangan"
+                      : "Ollama " + rep.followups[i].llm_ms + " ms"}
                   </p>
                 </section>
               )}

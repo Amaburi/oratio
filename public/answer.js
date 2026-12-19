@@ -1,6 +1,6 @@
 // Continuous PCM for Whisper. SER's overlapping windows would repeat words.
 class AnswerPCM extends AudioWorkletProcessor {
-  buffer = new Int16Array(1024);
+  buffer = new Int16Array(320);
   n = 0;
   process(inputs) {
     const mono = inputs[0]?.[0];
