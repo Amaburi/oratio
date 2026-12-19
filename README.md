@@ -52,3 +52,6 @@ WebRTC VAD mendeteksi sedikitnya 0,5 detik aktivitas suara dan sekitar dua detik
 Suara Budi menggunakan MP3 HeyGen yang sudah dibuat dan dikemas di frontend. Tidak ada panggilan HeyGen saat latihan. Untuk pertanyaan unik Ollama, Pak Arif mengucapkan pengantar dan pertanyaan lengkap tampil di layar. Respons cadangan tetap tersedia jika model tidak siap atau respons melewati 18 detik. Setiap pertanyaan utama memiliki maksimal satu pendalaman. Pertanyaan pendalaman, potongan jawaban dan log SER dikecualikan dari sinkronisasi Supabase.
 
 Jalankan python tests/dialogue.py pada Vite preview untuk menguji pergantian otomatis memakai audio sintetis dan respons layanan simulasi.
+
+## Penutupan v0.8.2
+Setelah tiga pertanyaan utama dan pendalaman, Pak Arif mempersilakan mahasiswa menyimpulkan. Sampaikan kesimpulan hingga jeda bicara terdeteksi atau pilih Selesai menyimpulkan. Durasi penutup dicatat terpisah. SER tetap mengikuti pilihan pengguna. Kesimpulan tidak dikirim ke Whisper atau Ollama. Mikrofon berhenti saat dosen menutup sidang. Setelah audio selesai, pemberitahuan Sidang telah berakhir menunggu pengguna memilih Lihat laporan. Jika audio diblokir, kontrol manual tetap tersedia.

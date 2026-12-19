@@ -14,6 +14,10 @@ export function reduceSession(s: typeof fresh, a: Action) {
   }
 }
 export const livePages = [
+  "undang",
+  "simpulan",
+  "tutup",
+  "selesai",
   "slide",
   "review",
   "tanya",

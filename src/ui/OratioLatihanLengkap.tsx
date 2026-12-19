@@ -56,6 +56,8 @@ export const OratioLatihanLengkap = ({
     [resume, R] = useState(""),
     [start, K] = useState(0),
     [nudges, N] = useState<number[]>([]);
+  const [finalAnswers, complete] = useState<number[] | null>(null);
+  const [closingSeconds, measure] = useState<number | undefined>();
   const pdf = useDeck();
   const thesis = useManuscript();
   const [plan, freeze] = useState(standard);
@@ -104,7 +106,16 @@ export const OratioLatihanLengkap = ({
     K(time);
     go("jawab");
   }
+  function openConclusion() {
+    K(time);
+    go("simpulan");
+  }
   function finishSpeech() {
+    if (p === "simpulan") {
+      measure(time - start);
+      go("tutup");
+      return;
+    }
     if (p !== "jawab") return;
     if (!dialogue.follow && audio.input) {
       dialogue.review(time - start);
@@ -117,11 +128,13 @@ export const OratioLatihanLengkap = ({
     q,
     dialogue.follow?.clip,
     () => {
-      if (audio.input) startAnswer();
+      if (p === "undang") openConclusion();
+      else if (p === "tutup") save(finalAnswers ?? answers);
+      else if (audio.input) startAnswer();
     },
   );
   useEffect(() => {
-    if (!["slide", "jawab"].includes(p)) return;
+    if (!["slide", "jawab", "simpulan"].includes(p)) return;
     let id = setInterval(() => dispatch({ type: "tick" }), 1000);
     return () => clearInterval(id);
   }, [p]);
@@ -129,6 +142,8 @@ export const OratioLatihanLengkap = ({
     if (p === "slide" && time >= mins * 60) go("tanya");
   }, [time, p]);
   const begin = () => {
+    complete(null);
+    measure(undefined);
     dialogue.reset();
     freeze(thesis.plan);
     ser.reset();
@@ -153,6 +168,7 @@ export const OratioLatihanLengkap = ({
         id: crypto.randomUUID(),
         plan,
         followups,
+        conclusion: closingSeconds,
         ser: ser.stats.current ?? undefined,
         title,
         time,
@@ -166,16 +182,18 @@ export const OratioLatihanLengkap = ({
       ...sesi,
     ]);
     J(0);
-    go("laporan");
+    go("selesai");
   };
   const next = (v: number) => {
     const total =
       dialogue.duration === null ? v : dialogue.duration + Math.max(0, v);
-    const followups = dialogue.finish(v);
+    dialogue.finish(v);
     let a = [...answers, total];
 
-    if (q === 2) save(a, followups);
-    else {
+    if (q === 2) {
+      complete(a);
+      go("undang");
+    } else {
       dispatch({ type: "advance", duration: total });
       go("tanya");
     }
@@ -231,7 +249,11 @@ export const OratioLatihanLengkap = ({
       className={
         "ot " +
         (dark ? "dark " : "") +
-        (p === "awal" || p === "review" || p === "tanya" || p === "jawab"
+        (["undang", "simpulan", "tutup"].includes(p) ||
+        p === "awal" ||
+        p === "review" ||
+        p === "tanya" ||
+        p === "jawab"
           ? "hall "
           : "") +
         p
@@ -240,6 +262,7 @@ export const OratioLatihanLengkap = ({
       <header>
         <button
           className="logo"
+          disabled={p === "selesai" || p === "tutup"}
           onClick={() =>
             live
               ? p === "jeda" || p === "akhiri"
@@ -256,7 +279,10 @@ export const OratioLatihanLengkap = ({
             <span>
               {p === "slide" ? "Presentasi" : "Ruang sidang"} · {clock(time)}
             </span>
-            {["jeda", "akhiri"].includes(p) ? (
+            {["selesai", "tutup"].includes(p) ? null : [
+                "jeda",
+                "akhiri",
+              ].includes(p) ? (
               <button onClick={() => go(resume)}>Lanjutkan</button>
             ) : (
               <button onClick={pause}>
@@ -564,6 +590,68 @@ export const OratioLatihanLengkap = ({
             </button>
           </footer>
         </>
+      ) : ["undang", "simpulan", "tutup"].includes(p) ? (
+        <main className="portrait">
+          <ExaminerRoom
+            speaking={examiner.speaking}
+            listening={p === "simpulan"}
+          />
+          <div>
+            <small>
+              Penutup · {p === "simpulan" ? "Giliranmu" : "Pak Arif"}
+            </small>
+            {p === "simpulan" ? (
+              <>
+                <h1>Silakan tutup presentasimu.</h1>
+                {control}
+                <p role="status">
+                  {audio.input
+                    ? "Pak Arif mendengarkan"
+                    : "Latihan tanpa mikrofon"}{" "}
+                  · {clock(time - start)}
+                </p>
+                {btn("Selesai menyimpulkan", finishSpeech)}
+              </>
+            ) : (
+              <>
+                <h1>
+                  {p === "undang"
+                    ? "Silakan sampaikan kesimpulan utama penelitian Saudara."
+                    : "Sesi tanya jawab kita cukupkan sampai di sini."}
+                </h1>
+                <p>
+                  {p === "undang"
+                    ? "Setelah itu, silakan tutup presentasi Saudara."
+                    : "Terima kasih, Saudara."}
+                </p>
+                {examiner.error && <p role="status">{examiner.error}</p>}
+                <nav>
+                  <button onClick={examiner.repeat}>
+                    <Volume2 /> Ulangi
+                  </button>
+                  {p === "undang" ? (
+                    btn("Mulai menyimpulkan", openConclusion)
+                  ) : (
+                    <button onClick={() => save(finalAnswers ?? answers)}>
+                      Lewati audio
+                    </button>
+                  )}
+                </nav>
+              </>
+            )}
+          </div>
+        </main>
+      ) : p === "selesai" ? (
+        <main className="short">
+          <small>Oratio · Sesi {sesi.length}</small>
+          <h1 role="status">Sidang telah berakhir</h1>
+          <p>{rep.title}</p>
+          <p className="dur">
+            {clock(rep.time)} waktu aktif · {rep.a.filter((n) => n >= 0).length}{" "}
+            dari 3 pertanyaan dijawab
+          </p>
+          {btn("Lihat laporan", () => go("laporan"))}
+        </main>
       ) : p === "bantu" ? (
         <main className="split">
           {face(false, 4)}
@@ -586,11 +674,12 @@ export const OratioLatihanLengkap = ({
           ) : (
             <>
               <p>Jawaban yang belum selesai akan ditandai belum tuntas.</p>
-              {btn("Ya, lihat laporan", () =>
+              {btn("Ya, akhiri latihan", () =>
                 save(
-                  dialogue.duration === null
-                    ? answers
-                    : [...answers, dialogue.duration],
+                  finalAnswers ??
+                    (dialogue.duration === null
+                      ? answers
+                      : [...answers, dialogue.duration]),
                 ),
               )}
               <button onClick={() => go("jeda")}>Batal</button>
@@ -610,7 +699,13 @@ export const OratioLatihanLengkap = ({
           </p>
           <div className="dur">
             Presentasi <b>{clock(rep.talk)}</b> · Waktu menjawab{" "}
-            <b>{clock(rep.time - rep.talk)}</b>
+            <b>{clock(rep.time - rep.talk - (rep.conclusion ?? 0))}</b>
+            {rep.conclusion != null && (
+              <>
+                {" "}
+                · Penutup <b>{clock(rep.conclusion)}</b>
+              </>
+            )}
           </div>
           <h2>Tinjau jawaban</h2>
           {(rep.plan ?? standard).map((item, i) => (

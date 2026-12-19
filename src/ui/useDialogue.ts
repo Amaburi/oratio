@@ -41,7 +41,7 @@ export function useDialogue(
     record({});
   }
   useLayoutEffect(() => {
-    if (page !== "jawab" || !input) return;
+    if ((page !== "jawab" && page !== "simpulan") || !input) return;
     const { ctx, node } = input;
     let work: AudioWorkletNode | undefined,
       closed = false,
@@ -70,7 +70,7 @@ export function useDialogue(
       });
       work.port.onmessage = ({ data }: { data: Int16Array }) => {
         if (closed || finished) return;
-        if (!follow) pcm.current.push(data);
+        if (page === "jawab" && !follow) pcm.current.push(data);
         samples.current += data.length;
         m.HEAP16.set(data, ptr / 2);
         if (m._fvad_process(v, ptr, 320) === 1) {

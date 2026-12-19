@@ -55,14 +55,19 @@ export function useExaminerVoice(
     void audio.play().catch(() => {
       if (generation.current === token) {
         show(false);
-        warn("Suara belum diputar. Tekan Ulangi atau langsung jawab.");
+        warn("Suara belum diputar. Tekan Ulangi atau lanjutkan dengan teks.");
       }
     });
   }
-  const clip = follow ?? mainClip(question, index);
+  const clip =
+    page === "undang"
+      ? 17
+      : page === "tutup"
+        ? 14
+        : (follow ?? mainClip(question, index));
   useLayoutEffect(() => {
     warn("");
-    if (page === "tanya") play(clip, true);
+    if (["tanya", "undang", "tutup"].includes(page)) play(clip, true);
     if (page === "review")
       timer.current = window.setTimeout(() => play(16), 250);
     return stop;

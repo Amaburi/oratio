@@ -6,7 +6,7 @@ export function useInput(page: string, live: boolean) {
   const [waiting, wait] = useState(false);
   const token = useRef(0);
   const current = useRef<Input | null>(null);
-  const enabled = ["mic", "slide", "jawab"].includes(page);
+  const enabled = ["mic", "slide", "jawab", "simpulan"].includes(page);
   function release() {
     token.current++;
     current.current?.stream.getTracks().forEach((t) => t.stop());
@@ -27,7 +27,7 @@ export function useInput(page: string, live: boolean) {
     };
   }, []);
   useEffect(() => {
-    if (!live && page !== "mic") {
+    if (page === "tutup" || page === "selesai" || (!live && page !== "mic")) {
       stop();
       return;
     }

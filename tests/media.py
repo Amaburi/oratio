@@ -55,6 +55,9 @@ with sync_playwright() as pw:
         assert t.evaluate("clip.paused")
         t.wait_for_function("window.track.enabled")
         click("Selesai menjawab","Lewati","Lewati","Lewati")
+        click("Mulai menyimpulkan","Selesai menyimpulkan","Lewati audio")
+        t.get_by_text("Sidang telah berakhir").wait_for()
+        click("Lihat laporan")
         t.wait_for_function("window.track.readyState==='ended'")
         with t.expect_download() as download:
             click("Unduh log JSON tanpa audio")

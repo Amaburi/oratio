@@ -42,7 +42,7 @@ export function useSer(
     [status, set] = useState(""),
     [retry, reconnect] = useState(0);
   const stats = useRef<Stats | null>(null);
-  const active = page === "slide" || page === "jawab";
+  const active = page === "slide" || page === "jawab" || page === "simpulan";
   useLayoutEffect(() => {
     set("");
     if (!input) enable(false);

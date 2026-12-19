@@ -1,4 +1,5 @@
 export interface Session {
+  conclusion?: number;
   followups?: Record<number, import("../ui/useDialogue").Follow>;
   plan?: import("./manuscript").Prompt[];
   ser?: ReturnType<typeof import("./ser").newStats>;

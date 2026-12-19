@@ -46,6 +46,7 @@ with sync_playwright() as p:
         assert word in t.locator("h1").inner_text()
         assert f"hlm. {i}" in t.locator(".evidence").inner_text()
         click("Lewati")
+    click("Mulai menyimpulkan","Jeda","Kembali ke sesi","Selesai menyimpulkan","Lewati audio","Lihat laporan")
     t.get_by_text("Laporan latihan").wait_for()
     assert t.locator(".evidence").count()==3
     click("Latihan lagi","Periksa mikrofon","Lanjut tanpa mikrofon","Tanya jawab")
