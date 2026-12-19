@@ -31,3 +31,8 @@ Jalankan [backend](https://github.com/Amaburi/oratio-backend) di komputer yang s
 - WebSocket lokal ws://127.0.0.1:8000/v1/ser hanya selama presentasi dan jawaban. PCM16 mono 16 kHz, jendela 2,5 detik, langkah 1,25 detik. Filter WebRTC VAD minimal 20 dari 125 frame 20 ms. Derau masih bisa lolos. Tidak ada penyimpanan audio oleh fitur ini.
 - Aturan percobaan jika bantuan humor aktif memakai tiga jendela berurutan dengan jumlah probabilitas marah dan sedih minimal 0,8, jeda pengingat 30 detik. Belum divalidasi untuk mahasiswa.
 - Log lokal mencatat milidetik pada jam peramban, ready merupakan estimasi waktu jendela lengkap, applied waktu permintaan pembaruan UI sebelum render. Hasil terlambat minimal 1 detik dibuang. P95 terbatas pada hasil yang dipakai sehingga tidak membuktikan target latensi sistem. Log tidak disinkronkan ke Supabase oleh modul SER.
+
+## Ruang sidang v0.6
+Pada presentasi dan tanya jawab, Three.js memuat geometri ruang dan Pak Arif dengan tekstur proyeksi dari sidang.webp. Kamera tetap. Kepala bergerak mengikuti status pembaca suara dan giliran mahasiswa. Gerakan ini tidak menilai jawaban dan belum mencakup sinkronisasi bibir. Pilih Gambar statis untuk menonaktifkan WebGL selama tab terbuka. Tanpa WebGL, gambar tetap tersedia. Preferensi pengurangan gerakan sistem menghentikan animasi.
+
+Uji dengan npm run preview di localhost port 4173 dan python tests/room.py (Playwright Chromium). Gunakan python tests/media.py untuk alur mikrofon dan suara.

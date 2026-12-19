@@ -1,3 +1,4 @@
+import { ExaminerRoom } from "./ExaminerRoom";
 import { useExaminerVoice } from "./useExaminerVoice";
 import { useSer, SerReport } from "../session/ser";
 import { useDeck, Sheet } from "./Deck";
@@ -460,7 +461,7 @@ export const OratioLatihanLengkap = ({
                 </p>
               </section>
             )}
-            {!wide && <div>{face(false, 1)}</div>}
+            {!wide && <ExaminerRoom listening />}
           </div>
           {control}
           <nav>
@@ -492,10 +493,9 @@ export const OratioLatihanLengkap = ({
       ) : p === "tanya" || p === "jawab" ? (
         <>
           <main className="portrait">
-            <div
-              className="examiner-room"
-              role="img"
-              aria-label="Pak Arif di ruang sidang"
+            <ExaminerRoom
+              speaking={examiner.speaking}
+              listening={p === "jawab"}
             />
             <div>
               <small>

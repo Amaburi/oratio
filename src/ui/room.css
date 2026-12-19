@@ -501,10 +501,45 @@ body {
   border-radius: 8px;
   background: #152526 url(../assets/sidang.webp) center center / cover;
 }
-@media (max-width:800px) {
+@media (max-width: 800px) {
   .ot .examiner-room {
     aspect-ratio: 16/9;
     max-height: 36vh;
     margin: 0 auto 24px;
+  }
+}
+.ot .examiner-room {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+}
+.ot .examiner-room [role="img"] {
+  position: absolute;
+  inset: 0;
+}
+.ot .examiner-room canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ot .examiner-room .view-toggle {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  background: #102827de;
+  color: #fffaf0;
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: 18px;
+}
+.ot .stage .examiner-room {
+  grid-area: auto;
+  aspect-ratio: 1;
+  align-self: start;
+}
+@media (max-width: 800px) {
+  .ot .stage .examiner-room {
+    width: min(240px, 100%);
+    aspect-ratio: 16/9;
   }
 }
