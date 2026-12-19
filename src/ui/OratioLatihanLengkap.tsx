@@ -586,7 +586,8 @@ export const OratioLatihanLengkap = ({
             Saat mikrofon aktif, jawaban utama hingga dua menit diproses oleh
             Whisper di komputer ini. Ollama lokal menerima transkrip, judul,
             pertanyaan dan kutipan terkait. Mikrofon dibisukan saat Pak Arif
-            berbicara. Analisis emosi tetap opsional.
+            berbicara. HuBERT lokal otomatis menganalisis suara saat giliranmu.
+            Kamu bisa mematikannya kapan saja.
           </p>
           {control}
           {audio.input

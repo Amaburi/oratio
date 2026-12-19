@@ -25,10 +25,10 @@ Uji jalur izin ditolak, jeda, lanjut, lewati pertanyaan, akhiri lebih awal dan b
 4. Mulai ulang dev server. Daftar, konfirmasi email bila diperlukan, lalu masuk. Tekan **Simpan laporan dan catatan** setelah latihan dan setelah menyunting catatan. Tanpa tindakan ini, perubahan hanya ada di memori. Tidak ada sinkronisasi antar-tab.
 5. Uji dengan dua akun fiktif sebelum memakai data peserta. Ikuti [rencana verifikasi](IMPLEMENTATION.md).
 
-## Uji SER lokal v0.5
-Jalankan [backend](https://github.com/Amaburi/oratio-backend) di komputer yang sama. Buka http://localhost:5173 dengan npm run dev. Pada cek mikrofon aktifkan mikrofon lalu centang Analisis suara lokal. Coba berbicara selama 10 detik, jeda, lanjutkan, lalu jawab satu pertanyaan. Periksa Prediksi suara pada laporan dan unduh log sebelum memuat ulang.
+## Uji SER lokal v0.9.0
+Jalankan [backend](https://github.com/Amaburi/oratio-backend) di komputer yang sama. Buka http://localhost:5173 dengan npm run dev. Pada cek mikrofon aktifkan mikrofon dan tunggu HuBERT siap. Analisis suara lokal aktif otomatis dan dapat dimatikan. Coba berbicara selama 10 detik, jeda, lanjutkan, lalu jawab satu pertanyaan. Periksa Prediksi suara pada laporan dan unduh log sebelum memuat ulang.
 
-- WebSocket lokal ws://127.0.0.1:8000/v1/ser hanya selama presentasi dan jawaban. PCM16 mono 16 kHz, jendela 2,5 detik, langkah 1,25 detik. Filter WebRTC VAD minimal 20 dari 125 frame 20 ms. Derau masih bisa lolos. Tidak ada penyimpanan audio oleh fitur ini.
+- WebSocket lokal ws://127.0.0.1:8000/v1/ser hanya selama presentasi, jawaban dan simpulan. PCM16 mono 16 kHz, jendela 2,5 detik, langkah 1,25 detik. Filter WebRTC VAD minimal 20 dari 125 frame 20 ms. Derau masih bisa lolos. Tidak ada penyimpanan audio oleh fitur ini.
 - Aturan percobaan jika bantuan humor aktif memakai tiga jendela berurutan dengan jumlah probabilitas marah dan sedih minimal 0,8, jeda pengingat 30 detik. Belum divalidasi untuk mahasiswa.
 - Log lokal mencatat milidetik pada jam peramban, ready merupakan estimasi waktu jendela lengkap, applied waktu permintaan pembaruan UI sebelum render. Hasil terlambat minimal 1 detik dibuang. P95 terbatas pada hasil yang dipakai sehingga tidak membuktikan target latensi sistem. Log tidak disinkronkan ke Supabase oleh modul SER.
 

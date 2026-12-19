@@ -62,7 +62,7 @@ with sync_playwright() as pw:
         with t.expect_download() as download:
             click("Unduh log JSON tanpa audio")
         log=json.loads(download.value.path().read_text())
-        assert log["rows"]==[] and log["diagnostics"]["attempts"]==0
+        assert log["rows"]==[] and log["diagnostics"]["attempts"]>0
         assert log["diagnostics"]["mic"]
         print(w,"OK")
         t.close()

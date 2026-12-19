@@ -5,6 +5,7 @@ export function newStats() {
   return {
     session_id: crypto.randomUUID(),
     skipped: 0,
+    model: null as string | null,
     diagnostics: {
       mic: false,
       attempts: 0,
@@ -19,6 +20,9 @@ export function newStats() {
     rows: [] as {
       turn_id: string;
       seq: number;
+      phase: string;
+      question: number | null;
+      probabilities: Record<(typeof labels)[number], number>;
       label: (typeof labels)[number];
       ready: number;
       sent: number;
@@ -38,20 +42,59 @@ export function useSer(
   q: number,
   hints: boolean,
 ) {
-  const [on, enable] = useState(false),
+  const [on, enable] = useState(true),
     [status, set] = useState(""),
     [retry, reconnect] = useState(0);
   const stats = useRef<Stats | null>(null);
   const active = page === "slide" || page === "jawab" || page === "simpulan";
   useLayoutEffect(() => {
     set("");
-    if (!input) enable(false);
+
     const s = stats.current;
     if (active && input && s) s.diagnostics.mic = true;
-    if (!on || !active || !input || !s) return;
+    if (!on || !input || (!active && page !== "mic")) return;
+    const abort = new AbortController();
+    async function health() {
+      const res = await fetch("http://127.0.0.1:8000/health", {
+        signal: abort.signal,
+        cache: "no-store",
+        redirect: "error",
+      });
+      if (!res.ok) throw Error();
+      const h = await res.json();
+      if (!h.ready) return "Checkpoint HuBERT belum dimuat";
+      if (
+        h.model !== "H1_42" ||
+        h.rate !== 16000 ||
+        h.samples !== 40000 ||
+        h.hop !== 20000 ||
+        h.encoding !== "pcm_s16le_mono"
+      )
+        return "Konfigurasi HuBERT tidak cocok";
+      return "";
+    }
+    if (page === "mic") {
+      set("Memeriksa HuBERT…");
+      const timeout = window.setTimeout(() => abort.abort(), 4000);
+      let disposed = false;
+      health()
+        .then((reason) => {
+          if (!disposed) set(reason || "HuBERT siap · H1_42");
+        })
+        .catch(() => {
+          if (!disposed) set("Analisis terputus");
+        })
+        .finally(() => clearTimeout(timeout));
+      return () => {
+        disposed = true;
+        clearTimeout(timeout);
+        abort.abort();
+      };
+    }
+    if (!s) return;
     const diag = s.diagnostics;
     diag.attempts++;
-    let stage = "audio";
+    let stage = "health";
     const { ctx, node } = input;
     const turn_id = crypto.randomUUID();
     let dead = false,
@@ -65,6 +108,7 @@ export function useSer(
     function close() {
       if (dead) return;
       dead = true;
+      abort.abort();
       clearTimeout(timer);
       if (work) {
         node.disconnect(work);
@@ -81,6 +125,17 @@ export function useSer(
       set("Analisis terputus");
     }
     async function open() {
+      const issue = await health();
+      if (dead || !s) return;
+      if (issue) {
+        diag.lastReason = issue;
+        diag.failures.push(stage);
+        close();
+        set(issue);
+        return;
+      }
+      s.model = "H1_42";
+      stage = "audio";
       if (
         ctx.sampleRate !== 16000 ||
         new Uint8Array(new Uint16Array([1]).buffer)[0] !== 1
@@ -101,7 +156,20 @@ export function useSer(
       };
       stage = "connect";
       const socket = (ws = new WebSocket("ws://127.0.0.1:8000/v1/ser"));
-      socket.onclose = socket.onerror = fail;
+      let lastActivity = performance.now();
+      socket.onerror = fail;
+      socket.onclose = (event) => {
+        if (dead) return;
+        // After a minute of silence the backend expires the idle turn.
+        if (
+          event.code === 1008 &&
+          !pending &&
+          performance.now() - lastActivity >= 59000
+        ) {
+          close();
+          reconnect((x) => x + 1);
+        } else fail();
+      };
       socket.onopen = () => {
         if (dead) return;
         diag.connections++;
@@ -156,6 +224,7 @@ export function useSer(
               }),
             );
             socket.send(pcm);
+            lastActivity = performance.now();
             diag.sent++;
           };
           node.connect(work).connect(ctx.destination);
@@ -192,7 +261,15 @@ export function useSer(
           streak = 0;
           s.skipped++;
           diag.lastReason = String(d.status).slice(0, 40);
-          set("Sinyal belum bisa dinilai");
+          set(
+            d.status === "inference_failed"
+              ? "Inferensi HuBERT gagal"
+              : d.status === "model_unavailable"
+                ? "Checkpoint HuBERT belum dimuat"
+                : d.status === "busy"
+                  ? "HuBERT sibuk"
+                  : "Sinyal belum bisa dinilai",
+          );
           return;
         }
         const label = labels.reduce((a, b) => (p[b] > p[a] ? b : a));
@@ -216,7 +293,7 @@ export function useSer(
           set(
             applied < until
               ? "Tarik napas dulu. Sidang ini nggak pakai sistem kebut semalam."
-              : "Analisis aktif · " +
+              : "HuBERT · prediksi " +
                   { anger: "marah", sadness: "sedih", happiness: "senang" }[
                     label
                   ],
@@ -224,6 +301,9 @@ export function useSer(
           s.rows.push({
             ...r,
             turn_id,
+            phase: page,
+            question: page === "jawab" ? q + 1 : null,
+            probabilities: p,
             label,
             received,
             applied,
@@ -256,10 +336,14 @@ export function useSer(
             Analisis suara lokal
           </label>
         )}
-        {on && active && input && (
+        {on && (active || page === "mic") && input && (
           <span>
             {status}{" "}
-            {status === "Analisis terputus" && (
+            {[
+              "Analisis terputus",
+              "Checkpoint HuBERT belum dimuat",
+              "Konfigurasi HuBERT tidak cocok",
+            ].includes(status) && (
               <button onClick={() => reconnect((x) => x + 1)}>
                 Sambungkan lagi
               </button>
@@ -307,19 +391,21 @@ export function SerReport({ data }: { data?: Stats }) {
         ? "Mikrofon tidak aktif saat latihan."
         : !d.attempts
           ? "Analisis suara lokal belum diaktifkan. Centang opsi itu setelah mengaktifkan mikrofon."
-          : d.lastReason === "vad"
-            ? "Suara belum cukup jelas. Coba bicara lebih dekat ke mikrofon."
-            : d.lastReason === "late"
-              ? "Respons melewati batas satu detik."
-              : !d.connections
-                ? d.failures.includes("audio")
-                  ? "Pemrosesan audio di browser gagal dimulai."
-                  : "Sambungan belum terbentuk. Cek backend di port 8000 dan buka aplikasi lewat localhost:5173."
-                : !d.windows
-                  ? "Belum ada potongan audio lengkap. Coba bicara selama 10 detik tanpa jeda sesi."
-                  : !d.replies
-                    ? "Belum ada respons yang cocok dari backend."
-                    : "Lihat alasan penolakan di log JSON.";
+          : d.lastReason?.includes("HuBERT")
+            ? d.lastReason
+            : d.lastReason === "vad"
+              ? "Suara belum cukup jelas. Coba bicara lebih dekat ke mikrofon."
+              : d.lastReason === "late"
+                ? "Respons melewati batas satu detik."
+                : !d.connections
+                  ? d.failures.includes("audio")
+                    ? "Pemrosesan audio di browser gagal dimulai."
+                    : "Sambungan belum terbentuk. Cek backend di port 8000 dan buka aplikasi lewat localhost:5173."
+                  : !d.windows
+                    ? "Belum ada potongan audio lengkap. Coba bicara selama 10 detik tanpa jeda sesi."
+                    : !d.replies
+                      ? "Belum ada respons yang cocok dari backend."
+                      : "Lihat alasan penolakan di log JSON.";
     return (
       <>
         <p>Belum ada prediksi. {reason}</p>
