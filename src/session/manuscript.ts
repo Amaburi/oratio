@@ -1,4 +1,14 @@
+export type SlideMeta = {
+  id: number;
+  depth: number;
+  mode: string;
+  ms?: number;
+  reason?: string;
+  stt?: number;
+  transcribed?: boolean;
+};
 export type Prompt = {
+  slide?: SlideMeta;
   question: string;
   tip: string;
   page?: number;

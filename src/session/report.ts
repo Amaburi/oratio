@@ -1,4 +1,5 @@
 export interface Session {
+  endReason?: string;
   conclusion?: number;
   followups?: Record<number, import("../ui/useDialogue").Follow>;
   plan?: import("./manuscript").Prompt[];

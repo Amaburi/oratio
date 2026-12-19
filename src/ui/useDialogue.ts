@@ -20,6 +20,7 @@ export function useDialogue(
   item: Prompt,
   done: () => void,
   show: () => void,
+  adaptive?: (answer: string, stt?: number) => void,
 ) {
   const [follow, change] = useState<Follow | null>(null);
   const [duration, elapsed] = useState<number | null>(null);
@@ -123,6 +124,31 @@ export function useDialogue(
       for (const a of pcm.current) {
         buffer.set(a, offset);
         offset += a.length;
+      }
+      if (adaptive) {
+        let answer = "",
+          ms: number | undefined;
+        try {
+          if (buffer.length >= 8000) {
+            const r = await fetch(api + "transcribe", {
+              method: "POST",
+              headers: { "Content-Type": "application/octet-stream" },
+              body: buffer.buffer,
+              signal: c.signal,
+              redirect: "error",
+            });
+            if (r.ok) {
+              const data = await r.json();
+              answer = String(data.text ?? "").trim();
+              ms = data.stt_ms;
+            }
+          }
+        } catch {
+        } finally {
+          clearTimeout(timer);
+        }
+        if (!c.signal.aborted || expired) adaptive(answer, ms);
+        return;
       }
       let clip = [11, 12, 13][index];
       let result: Follow = {

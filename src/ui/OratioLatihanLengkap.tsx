@@ -1,9 +1,13 @@
+import { useSlides } from "./useSlides";
+import { decide } from "../session/exam";
+import type { Turn } from "../session/slides";
+import type { Prompt } from "../session/manuscript";
 import { useDialogue } from "./useDialogue";
 import { standard, useManuscript, Evidence } from "./Manuscript";
 import { ExaminerRoom } from "./ExaminerRoom";
 import { useExaminerVoice } from "./useExaminerVoice";
 import { useSer, SerReport } from "../session/ser";
-import { useDeck, Sheet } from "./Deck";
+import { Sheet } from "./Deck";
 import { useInput, Meter } from "./Microphone";
 import "./arif.css";
 import "./rani.css";
@@ -58,8 +62,12 @@ export const OratioLatihanLengkap = ({
     [nudges, N] = useState<number[]>([]);
   const [finalAnswers, complete] = useState<number[] | null>(null);
   const [closingSeconds, measure] = useState<number | undefined>();
-  const pdf = useDeck();
-  const thesis = useManuscript();
+  const pdf = useSlides();
+  const [turns, remember] = useState<Turn[]>([]);
+  const [endReason, why] = useState("");
+  const [pendingAnswer, hold] = useState<number | null>(null);
+  const adaptive = pdf.bank.length > 0;
+  const thesis = useManuscript(pdf.bank.length > 0);
   const [plan, freeze] = useState(standard);
   const audio = useInput(p, live);
   const dialogue = useDialogue(
@@ -67,17 +75,87 @@ export const OratioLatihanLengkap = ({
     audio.input,
     q,
     title,
-    plan[q],
+    plan[q] ?? standard[0],
     finishSpeech,
     () => go("tanya"),
+    adaptive
+      ? (text, ms) => advanceSlide(dialogue.duration ?? 0, text, ms)
+      : undefined,
   );
-  const question = dialogue.follow?.question ?? plan[q].question;
+  const question = dialogue.follow?.question ?? plan[q]?.question ?? "";
+  function enterQuestions() {
+    go(adaptive ? "pilih" : "tanya");
+  }
+  function advanceSlide(seconds: number, text: string, ms?: number) {
+    const item = plan[q];
+    if (!item?.slide) return;
+    dialogue.finish(seconds);
+    remember((h) => [
+      ...h,
+      {
+        source: item.slide!.id,
+        question: item.question,
+        answer: text.slice(0, 600),
+      },
+    ]);
+    hold(seconds);
+    if (seconds >= 0)
+      freeze((old) =>
+        old.map((x, i) =>
+          i === q
+            ? { ...x, slide: { ...item.slide!, stt: ms, transcribed: !!text } }
+            : x,
+        ),
+      );
+    go("pilih");
+  }
+  useEffect(() => {
+    if (p !== "pilih") return;
+    let live = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 25000);
+    decide(
+      pdf.bank,
+      thesis.poolAll,
+      title,
+      turns,
+      plan.at(-1),
+      controller.signal,
+    ).then((result) => {
+      clearTimeout(timer);
+      if (!live) return;
+      const prompt = result.prompt;
+      if (!prompt) {
+        why(result.reason ?? "Pembahasan selesai");
+        complete(pendingAnswer == null ? answers : [...answers, pendingAnswer]);
+        go("undang");
+      } else {
+        freeze([...plan, prompt]);
+        if (pendingAnswer !== null)
+          dispatch({
+            type: "advance",
+            duration: pendingAnswer,
+            count: plan.length + 1,
+          });
+        hold(null);
+        go("tanya");
+      }
+    });
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [p]);
+
   const ser = useSer(audio.input, p, q, hint);
   useEffect(() => {
     if (!live && !["siap", "mic"].includes(p)) {
       pdf.select(null);
       thesis.clear();
       freeze(standard);
+      remember([]);
+      hold(null);
     }
   }, [p]);
   const control = (
@@ -126,7 +204,11 @@ export const OratioLatihanLengkap = ({
     p,
     question,
     q,
-    dialogue.follow?.clip,
+    adaptive && plan[q]?.slide
+      ? plan[q].slide?.depth
+        ? 10
+        : 18
+      : dialogue.follow?.clip,
     () => {
       if (p === "undang") openConclusion();
       else if (p === "tutup") save(finalAnswers ?? answers);
@@ -139,13 +221,16 @@ export const OratioLatihanLengkap = ({
     return () => clearInterval(id);
   }, [p]);
   useEffect(() => {
-    if (p === "slide" && time >= mins * 60) go("tanya");
+    if (p === "slide" && time >= mins * 60) enterQuestions();
   }, [time, p]);
   const begin = () => {
     complete(null);
     measure(undefined);
     dialogue.reset();
-    freeze(thesis.plan);
+    remember([]);
+    hold(null);
+    why("");
+    freeze(adaptive ? [] : thesis.plan);
     ser.reset();
     Seen([]);
     Begun([]);
@@ -167,6 +252,7 @@ export const OratioLatihanLengkap = ({
       {
         id: crypto.randomUUID(),
         plan,
+        endReason,
         followups,
         conclusion: closingSeconds,
         ser: ser.stats.current ?? undefined,
@@ -177,7 +263,7 @@ export const OratioLatihanLengkap = ({
         seen,
         begun,
         talk: seen.length ? talk : time,
-        notes: ["", "", ""],
+        notes: plan.map(() => ""),
       },
       ...sesi,
     ]);
@@ -185,12 +271,16 @@ export const OratioLatihanLengkap = ({
     go("selesai");
   };
   const next = (v: number) => {
+    if (adaptive) {
+      advanceSlide(dialogue.duration ?? v, "");
+      return;
+    }
     const total =
       dialogue.duration === null ? v : dialogue.duration + Math.max(0, v);
     dialogue.finish(v);
     let a = [...answers, total];
 
-    if (q === 2) {
+    if (q + 1 >= plan.length) {
       complete(a);
       go("undang");
     } else {
@@ -366,7 +456,7 @@ export const OratioLatihanLengkap = ({
           <div className="split">
             <section>
               <h2>{title}</h2>
-              <p>{mins} menit presentasi · 3 pertanyaan</p>
+              <p>{mins} menit presentasi · Tanya jawab</p>
               {btn("Siapkan latihan", () => go("siap"))}
             </section>
             <aside>
@@ -410,10 +500,10 @@ export const OratioLatihanLengkap = ({
             </select>
           </label>
           <label>
-            PDF presentasi (opsional)
+            PDF presentasi atau PowerPoint (.pptx)
             <input
               type="file"
-              accept=".pdf,application/pdf"
+              accept=".pdf,application/pdf,.pptx"
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) {
@@ -423,11 +513,28 @@ export const OratioLatihanLengkap = ({
               }}
             />
           </label>
-          <p>PDF hanya dibaca di perangkat ini.</p>
+          <p>
+            PPTX ditampilkan sebagai teks. Gunakan PDF untuk mempertahankan
+            desain. Kutipan slide, naskah terkait dan jawaban diproses di
+            komputer ini.
+          </p>
           {pdf.file ? (
             <>
               <strong>{pdf.file.name}</strong>
-              {pdf.doc ? (
+              {pdf.pages.length > 0 && (
+                <p role="status">
+                  {pdf.bank.length
+                    ? "Materi terbaca di " +
+                      new Set(pdf.bank.map((s) => s.slide)).size +
+                      " dari " +
+                      pdf.pages.length +
+                      " slide. Jumlah pertanyaan mengikuti isi dan jawabanmu."
+                    : "Teks slide kurang terbaca. Latihan memakai naskah atau tiga pertanyaan umum."}
+                </p>
+              )}
+              {pdf.native && pdf.pages.length ? (
+                <p>{pdf.pages[0].slice(0, 160)}</p>
+              ) : pdf.doc ? (
                 <Sheet doc={pdf.doc} index={0} />
               ) : (
                 <p role="status">{pdf.error || "Membuka PDF…"}</p>
@@ -437,8 +544,10 @@ export const OratioLatihanLengkap = ({
           ) : null}
           {thesis.ui}
           <p>
-            Pak Arif akan membacakan pertanyaan. Saat kamu berhenti bicara
-            sekitar dua detik, ia akan menanggapi.
+            {adaptive
+              ? "Pak Arif akan mengarahkanmu ke pertanyaan di layar."
+              : "Pak Arif akan membacakan pertanyaan."}{" "}
+            Saat kamu berhenti bicara sekitar dua detik, ia akan menanggapi.
           </p>
           <button
             onClick={examiner.speaking ? examiner.stop : examiner.preview}
@@ -447,7 +556,7 @@ export const OratioLatihanLengkap = ({
             {examiner.speaking ? "Hentikan contoh" : "Dengarkan Pak Arif"}
           </button>
           {examiner.error && <p role="status">{examiner.error}</p>}
-          {thesis.busy || (pdf.file && !pdf.doc)
+          {thesis.busy || pdf.busy
             ? null
             : title.trim()
               ? btn("Periksa mikrofon", () => {
@@ -477,7 +586,23 @@ export const OratioLatihanLengkap = ({
       ) : p === "slide" ? (
         <main>
           <div className={"stage " + (wide ? "wide" : "")}>
-            {pdf.doc ? (
+            {pdf.native ? (
+              <section
+                style={{
+                  maxHeight: "62vh",
+                  overflow: "auto",
+                  overflowWrap: "anywhere",
+                }}
+              >
+                <small>
+                  Slide {slide + 1} / {pdf.pages.length}
+                </small>
+                <p style={{ whiteSpace: "pre-line" }}>
+                  {pdf.pages[slide] ||
+                    "Slide ini tidak memiliki teks. Gunakan PDF untuk menampilkan gambar."}
+                </p>
+              </section>
+            ) : pdf.doc ? (
               <Sheet key={slide} doc={pdf.doc} index={slide} />
             ) : (
               <section>
@@ -512,7 +637,7 @@ export const OratioLatihanLengkap = ({
                 </button>
                 <button
                   aria-label="Berikutnya"
-                  disabled={slide >= (pdf.doc?.numPages ?? 4) - 1}
+                  disabled={slide >= (pdf.pages.length || 4) - 1}
                   onClick={() => L(slide + 1)}
                 >
                   <ArrowRight />
@@ -523,8 +648,17 @@ export const OratioLatihanLengkap = ({
               </>
             )}
             Sisa {clock(Math.max(0, mins * 60 - time))}
-            {btn("Tanya jawab", () => go("tanya"))}
+            {btn("Tanya jawab", enterQuestions)}
           </nav>
+        </main>
+      ) : p === "pilih" ? (
+        <main className="short">
+          <small>Pak Arif · Tanya jawab</small>
+          <h2 role="status">
+            {turns.length
+              ? "Meninjau jawaban dan materi…"
+              : "Membaca materi presentasi…"}
+          </h2>
         </main>
       ) : p === "tanya" || p === "jawab" || p === "review" ? (
         <>
@@ -535,8 +669,10 @@ export const OratioLatihanLengkap = ({
             />
             <div>
               <small>
-                {dialogue.follow ? "Pendalaman" : "Pertanyaan"} 0{q + 1} / 03 ·
-                Pak Arif
+                {dialogue.follow || plan[q].slide?.depth
+                  ? "Pendalaman"
+                  : "Pertanyaan"}{" "}
+                {q + 1} {adaptive ? "" : "/ " + plan.length} · Pak Arif
                 {examiner.speaking ? " sedang berbicara" : ""}
               </small>
               <h1>{question}</h1>
@@ -648,7 +784,7 @@ export const OratioLatihanLengkap = ({
           <p>{rep.title}</p>
           <p className="dur">
             {clock(rep.time)} waktu aktif · {rep.a.filter((n) => n >= 0).length}{" "}
-            dari 3 pertanyaan dijawab
+            dari {rep.plan?.length ?? 3} pertanyaan dijawab
           </p>
           {btn("Lihat laporan", () => go("laporan"))}
         </main>
@@ -677,6 +813,9 @@ export const OratioLatihanLengkap = ({
               {btn("Ya, akhiri latihan", () =>
                 save(
                   finalAnswers ??
+                    (pendingAnswer != null
+                      ? [...answers, pendingAnswer]
+                      : undefined) ??
                     (dialogue.duration === null
                       ? answers
                       : [...answers, dialogue.duration]),
@@ -694,8 +833,9 @@ export const OratioLatihanLengkap = ({
           <h3>{rep.title}</h3>
           <p>
             {clock(rep.time)} waktu aktif ·{" "}
-            {rep.a.filter((n: number) => n >= 0).length} dari 3 dijawab ·{" "}
-            {rep.n.length} pertanyaan dengan petunjuk
+            {rep.a.filter((n: number) => n >= 0).length} dari{" "}
+            {rep.plan?.length ?? 3} dijawab · {rep.n.length} pertanyaan dengan
+            petunjuk
           </p>
           <div className="dur">
             Presentasi <b>{clock(rep.talk)}</b> · Waktu menjawab{" "}
@@ -708,6 +848,7 @@ export const OratioLatihanLengkap = ({
             )}
           </div>
           <h2>Tinjau jawaban</h2>
+          {rep.endReason && <p>{rep.endReason}</p>}
           {(rep.plan ?? standard).map((item, i) => (
             <details key={i}>
               <summary>
@@ -718,6 +859,16 @@ export const OratioLatihanLengkap = ({
                 {rep.n.includes(i) && "Petunjuk dibuka saat latihan."}
               </p>
               <Evidence item={item} />
+              {item.slide && (
+                <p>
+                  {item.slide.mode}{" "}
+                  {item.slide.ms != null && "· " + item.slide.ms + " ms"}{" "}
+                  {item.slide.reason && "· " + item.slide.reason}{" "}
+                  {item.slide.stt != null &&
+                    "· Whisper " + item.slide.stt + " ms"}{" "}
+                  {item.slide.transcribed === false && "· Tanpa transkrip"}
+                </p>
+              )}
               {rep.followups?.[i] && (
                 <section>
                   <h3>Pendalaman</h3>
@@ -766,6 +917,12 @@ export const OratioLatihanLengkap = ({
           ))}
           {owner && (
             <>
+              {rep.plan?.some((x) => x.slide) && (
+                <p>
+                  Pertanyaan yang tersimpan bisa memuat frasa dari slide.
+                  Kutipan sumber dan transkrip penuh tetap lokal.
+                </p>
+              )}
               <button
                 className="primary"
                 disabled={pending}
@@ -791,14 +948,12 @@ export const OratioLatihanLengkap = ({
           <SerReport data={rep.ser} />
           <h3>Fokus berikutnya</h3>
           <p>
-            {
-              (rep.plan ?? standard)[
-                Math.max(
-                  0,
-                  standard.findIndex((_, i) => !(rep.a[i] >= 0)),
-                )
-              ].tip
-            }
+            {(rep.plan ?? standard)[
+              Math.max(
+                0,
+                (rep.plan ?? standard).findIndex((_, i) => !(rep.a[i] >= 0)),
+              )
+            ]?.tip ?? "Coba mulai sesi tanya jawab berikutnya."}
           </p>
           <nav>
             {btn("Latihan lagi", () => go("siap"))}

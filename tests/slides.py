@@ -1,0 +1,82 @@
+from playwright.sync_api import sync_playwright, expect
+from io import BytesIO
+from zipfile import ZipFile
+import os
+from reportlab.pdfgen.canvas import Canvas
+
+def pptx():
+    buf=BytesIO()
+    with ZipFile(buf,'w') as z:
+        z.writestr("ppt/presentation.xml",'<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst><p:sldId r:id="r2"/><p:sldId r:id="r1"/></p:sldIdLst></p:presentation>')
+        z.writestr("ppt/_rels/presentation.xml.rels",'<Relationships><Relationship Id="r1" Target="slides/slide1.xml"/><Relationship Id="r2" Target="slides/slide2.xml"/></Relationships>')
+        for i,s in enumerate(["Hasil evaluasi pada lingkungan dengan derau","Metode pemilihan model HuBERT untuk klasifikasi suara"],1):
+            z.writestr(f'ppt/slides/slide{i}.xml',f'<a:sld xmlns:a="a"><a:p><a:r><a:t>{s}</a:t></a:r></a:p></a:sld>')
+    return buf.getvalue()
+
+def pdf():
+    buf=BytesIO()
+    c=Canvas(buf)
+    for s in ["Agenda","Tujuan identifikasi hambatan komunikasi mahasiswa","Metode pengambilan sampel secara acak","Model HuBERT untuk klasifikasi ekspresi","Akurasi sistem sebesar 87% pada data uji","Terima kasih"]:
+        c.drawString(20,500,s)
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+with sync_playwright() as pw:
+    b=pw.chromium.launch(executable_path=os.getenv("CHROME_PATH"),args=["--no-sandbox"])
+    for mode in ['pptx','pdf','speech']:
+        t=b.new_page()
+        errors=[]
+        t.on("pageerror",lambda e:errors.append(str(e)))
+        t.set_default_timeout(6000)
+        calls=[]
+        if mode=="speech":
+            t.add_init_script("""navigator.mediaDevices.getUserMedia=async()=>{
+            const ctx=new AudioContext(); await ctx.resume(); const src=ctx.createOscillator();
+            const dst=ctx.createMediaStreamDestination();src.connect(dst);src.start();return dst.stream}""")
+            t.route("**/v1/transcribe",lambda r:r.fulfill(json={"text":"Saya memilih HuBERT karena data terbatas.","stt_ms":60}))
+        def respond(r):
+            data=r.request.post_data_json
+            calls.append(data)
+            if mode=='pdf':
+                r.fulfill(status=503,json={})
+            elif mode=="speech" and len(calls)==2:
+                assert data["history"][0]["answer"].startswith("Saya memilih HuBERT")
+                assert data["probe_allowed"]
+                r.fulfill(json=dict(action="probe",source=1,question="Apa kelemahan HuBERT untuk data terbatas?",evidence="HuBERT",llm_ms=68))
+            elif len(calls)==1:
+                r.fulfill(json=dict(action="ask",source=1,question="Mengapa Saudara memilih HuBERT?",evidence="HuBERT",llm_ms=111))
+            else:
+                r.fulfill(json=dict(action="finish",source=0,question="",evidence="",llm_ms=111))
+        t.route("**/v1/examine",respond)
+        t.goto("http://localhost:4173")
+        def click(*names):
+            for name in names: t.get_by_text(name,exact=True).first.click()
+        click("Coba sebagai tamu","Siapkan latihan")
+        t.get_by_label("PDF presentasi",exact=False).set_input_files(dict(name='slides.'+('pdf' if mode=='pdf' else 'pptx'),mimeType='application/octet-stream',buffer=pdf() if mode=='pdf' else pptx()))
+        t.get_by_text("Materi terbaca",exact=False).wait_for()
+        click("Periksa mikrofon")
+        if mode=="speech":
+            click("Aktifkan mikrofon")
+            t.get_by_text("Sinyal terdeteksi").wait_for()
+            click("Mulai presentasi")
+        else:click("Lanjut tanpa mikrofon")
+        click("Tanya jawab")
+        expected={"speech":2,"pptx":1,"pdf":4}[mode]
+        for i in range(expected):
+            t.locator(".evidence").wait_for()
+            if mode=="pptx":
+                assert "HuBERT" in t.locator("h1").inner_text()
+                assert "HuBERT" in calls[0]["candidates"][0]["text"]
+            if mode=="speech" and i==0:
+                click("Mulai menjawab")
+                t.wait_for_timeout(1100)
+                click("Selesai menjawab")
+                expect(t.locator("h1")).to_contain_text("kelemahan HuBERT")
+            else:click("Lewati")
+        click("Mulai menyimpulkan","Selesai menyimpulkan","Lewati audio","Lihat laporan")
+        assert t.locator(".evidence").count()==expected
+        assert len(calls)=={"speech":3,"pptx":2,"pdf":4}[mode]
+        assert not errors,errors
+        print(mode,expected,"questions OK")
+        t.close()

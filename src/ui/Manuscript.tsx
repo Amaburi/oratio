@@ -12,14 +12,16 @@ export const standard: Prompt[] = qs.map((question, i) => ({
   tip: tips[i],
 }));
 
-export function useManuscript() {
+export function useManuscript(adaptive = false) {
   const pdf = useDeck();
+  const [poolAll, store] = useState<Passage[]>([]);
   const [groups, set] = useState<Prompt[][]>([]);
   const [indexes, pick] = useState<number[]>([]);
   const [progress, notify] = useState("");
   const [error, fail] = useState("");
   const [empty, blank] = useState(0);
   function select(file: File | null) {
+    store([]);
     set([]);
     pick([]);
     notify("");
@@ -79,6 +81,7 @@ export function useManuscript() {
         );
         return;
       }
+      store(pool);
       set(candidates(pool));
     }
     extract().catch(() => {
@@ -117,7 +120,13 @@ export function useManuscript() {
           {busy && !error && !pdf.error && (
             <p role="status">{progress || "Membuka naskah…"}</p>
           )}
-          {!!groups.length && (
+          {adaptive && !!groups.length && (
+            <p>
+              {poolAll.length} bagian naskah tersedia untuk mencocokkan topik
+              slide.
+            </p>
+          )}
+          {!adaptive && !!groups.length && (
             <>
               <p role="status">
                 {count} dari 3 pertanyaan memakai naskah.{" "}
@@ -155,14 +164,14 @@ export function useManuscript() {
       {(error || pdf.error) && <p role="alert">{error || pdf.error}</p>}
     </section>
   );
-  return { ui, plan, busy, clear: () => select(null) };
+  return { ui, poolAll, plan, busy, clear: () => select(null) };
 }
 export function Evidence({ item }: { item?: Prompt }) {
   if (!item?.page) return null;
   return (
     <details className="evidence" open={!!item.quote}>
       <summary>
-        {item.topic} · PDF hlm. {item.page}
+        {item.topic} · {item.slide ? "Slide" : "PDF hlm."} {item.page}
       </summary>
       <blockquote>
         {item.quote ?? "Kutipan hanya tersedia di sesi lokal."}
