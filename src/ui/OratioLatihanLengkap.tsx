@@ -1,3 +1,4 @@
+import { useExaminerVoice } from "./useExaminerVoice";
 import { useSer, SerReport } from "../session/ser";
 import { useDeck, Sheet } from "./Deck";
 import { useInput, Meter } from "./Microphone";
@@ -77,20 +78,9 @@ export const OratioLatihanLengkap = ({
       )}
     </div>
   );
-  const dark = live || p === "awal",
-    r = q === 1;
+  const dark = live || p === "awal";
   useEffect(() => setNotice(""), [p, idx]);
-  const say = () => {
-    if (!window.speechSynthesis) return;
-    speechSynthesis.cancel();
-    let m = new SpeechSynthesisUtterance(qs[q]);
-    m.lang = "id-ID";
-    speechSynthesis.speak(m);
-  };
-  useEffect(() => {
-    if (p === "tanya" && sound) say();
-    return () => window.speechSynthesis?.cancel();
-  }, [p, q, sound]);
+  const examiner = useExaminerVoice(p, qs[q], sound);
   useEffect(() => {
     if (!["slide", "jawab"].includes(p)) return;
     let id = setInterval(() => dispatch({ type: "tick" }), 1000);
@@ -382,8 +372,45 @@ export const OratioLatihanLengkap = ({
           </label>
           <label>
             <input type="checkbox" checked={sound} onChange={() => S(!sound)} />{" "}
-            Bacakan pertanyaan dengan suara perangkat
+            Bacakan pertanyaan Pak Arif
           </label>
+          {sound && (
+            <div>
+              {examiner.voices.length ? (
+                <label>
+                  Suara bahasa Indonesia
+                  <select
+                    value={examiner.voice?.voiceURI}
+                    onChange={(e) => examiner.select(e.target.value)}
+                  >
+                    {examiner.voices.map((v) => (
+                      <option key={v.voiceURI} value={v.voiceURI}>
+                        {v.name}
+                        {v.localService ? " · perangkat" : " · daring"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p>
+                  Browser akan mencoba suara Indonesia bawaan. Jika belum
+                  tersedia, pertanyaan tetap tampil sebagai teks.
+                </p>
+              )}
+              <button
+                onClick={() =>
+                  examiner.speaking
+                    ? examiner.stop()
+                    : examiner.speak(
+                        "Baik, Saudara. Silakan mulai presentasi Anda. Jelaskan kontribusi utama penelitian ini.",
+                      )
+                }
+              >
+                {examiner.speaking ? "Hentikan contoh" : "Dengarkan contoh"}
+              </button>
+              <p role="status">{examiner.error}</p>
+            </div>
+          )}
           {pdf.file && !pdf.doc
             ? null
             : title.trim()
@@ -434,12 +461,7 @@ export const OratioLatihanLengkap = ({
                 </p>
               </section>
             )}
-            {!wide && (
-              <div>
-                {face(true, 0)}
-                {face(false, 1)}
-              </div>
-            )}
+            {!wide && <div>{face(false, 1)}</div>}
           </div>
           {control}
           <nav>
@@ -470,13 +492,19 @@ export const OratioLatihanLengkap = ({
         </main>
       ) : p === "tanya" || p === "jawab" ? (
         <>
-          <main className={r || p === "jawab" ? "portrait" : ""}>
-            {(r || p === "jawab") && face(r, p === "jawab" ? 0 : 2)}
+          <main className="portrait">
+            <div
+              className="examiner-room"
+              role="img"
+              aria-label="Pak Arif di ruang sidang"
+            />
             <div>
               <small>
-                Pertanyaan 0{q + 1} / 03 · {r ? "Bu Rani" : "Pak Arif"}
+                Pertanyaan 0{q + 1} / 03 · Pak Arif
+                {examiner.speaking ? " sedang berbicara" : ""}
               </small>
               <h1>{qs[q]}</h1>
+              {examiner.error && <p role="status">{examiner.error}</p>}
               {p === "tanya" ? (
                 <nav>
                   {btn("Mulai menjawab", () => {
@@ -484,9 +512,15 @@ export const OratioLatihanLengkap = ({
                     K(time);
                     go("jawab");
                   })}
-                  <button onClick={say}>
+                  <button
+                    onClick={() =>
+                      examiner.speaking
+                        ? examiner.stop()
+                        : examiner.speak(qs[q])
+                    }
+                  >
                     <Volume2 />
-                    Ulangi
+                    {examiner.speaking ? "Hentikan suara" : "Ulangi"}
                   </button>
                 </nav>
               ) : (
@@ -517,9 +551,9 @@ export const OratioLatihanLengkap = ({
         </>
       ) : p === "bantu" ? (
         <main className="split">
-          {face(r, 4)}
+          {face(false, 4)}
           <div>
-            <small>{r ? "Bu Rani" : "Pak Arif"} · Jeda sejenak</small>
+            <small>Pak Arif · Jeda sejenak</small>
             <h2>“Tarik napas dulu. Yang perlu diringkas itu abstraknya.”</h2>
             <p>{tips[q]}</p>
             {btn("Lanjutkan", () => go(prior))}

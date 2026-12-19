@@ -494,3 +494,17 @@ body {
     max-height: 45vh;
   }
 }
+.ot .examiner-room {
+  grid-area: 1/2;
+  width: 100%;
+  aspect-ratio: 1.22;
+  border-radius: 8px;
+  background: #152526 url(../assets/sidang.webp) center center / cover;
+}
+@media (max-width:800px) {
+  .ot .examiner-room {
+    aspect-ratio: 16/9;
+    max-height: 36vh;
+    margin: 0 auto 24px;
+  }
+}

@@ -20,6 +20,13 @@ with sync_playwright() as pw:
         t.set_default_timeout(5000)
         t.on("pageerror",lambda e: print("Page error",e))
         t.add_init_script("""
+        window.spoken=[];
+        const mock=new EventTarget();
+        mock.getVoices=()=>[{name:"Ardi",lang:"id-ID",voiceURI:"mock",localService:true}];
+        mock.speak=line=>{window.spoken.push([line.lang,line.rate,window.track?.enabled]);line.onstart()};
+        mock.cancel=()=>{window.cancelled=window.track?.enabled};
+        Object.defineProperty(window,"speechSynthesis",{value:mock});
+        window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
         navigator.mediaDevices.getUserMedia=async options=>{
         const ctx=new AudioContext();await ctx.resume();const source=ctx.createOscillator();const out=ctx.createMediaStreamDestination();source.connect(out);source.start();window.ctx=ctx;const stream=out.stream;window.track=stream.getAudioTracks()[0];return stream}""")
         t.goto("http://localhost:4173")
@@ -32,6 +39,7 @@ with sync_playwright() as pw:
         t.get_by_text("PDF tidak bisa",exact=False).wait_for()
         choose(pdf())
         t.get_by_text("Halaman 1 / 5").wait_for()
+        click("Bacakan pertanyaan Pak Arif","Dengarkan contoh","Hentikan contoh")
         click("Periksa mikrofon","Aktifkan mikrofon")
         t.get_by_text("Sinyal terdeteksi").wait_for()
         click("Mulai presentasi")
@@ -47,7 +55,10 @@ with sync_playwright() as pw:
         t.wait_for_function("window.track.enabled")
         click("Tanya jawab")
         t.wait_for_function("!window.track.enabled")
+        t.get_by_text("Hentikan suara",exact=True).wait_for()
+        assert t.evaluate("window.spoken.at(-1)")==["id-ID",0.9,False]
         click("Mulai menjawab")
+        assert t.evaluate("window.cancelled") is False
         t.wait_for_function("window.track.enabled")
         click("Selesai menjawab","Lewati","Lewati")
         t.wait_for_function("window.track.readyState==='ended'")
