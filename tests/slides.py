@@ -52,6 +52,7 @@ with sync_playwright() as pw:
             else:
                 r.fulfill(json=dict(action="finish",source=0,question="",evidence="",llm_ms=111))
         t.route("**/v1/examine",respond)
+        t.route("**/v1/ollama",lambda r:r.fulfill(json={"available":True}))
         t.goto("http://localhost:4173")
         def click(*names):
             for name in names: t.get_by_text(name,exact=True).first.click()
@@ -59,6 +60,7 @@ with sync_playwright() as pw:
         t.get_by_label("PDF presentasi",exact=False).set_input_files(dict(name='slides.'+('pdf' if mode=='pdf' else 'pptx'),mimeType='application/octet-stream',buffer=pdf() if mode=='pdf' else pptx()))
         t.get_by_text("Materi terbaca",exact=False).wait_for()
         click("Periksa mikrofon")
+        t.get_by_text("Ollama terhubung",exact=False).wait_for()
         if mode=="speech":
             click("Aktifkan mikrofon")
             t.get_by_text("Sinyal terdeteksi").wait_for()
@@ -83,6 +85,14 @@ with sync_playwright() as pw:
         click("Mulai menyimpulkan","Selesai menyimpulkan","Lewati audio","Lihat laporan")
         assert t.locator(".evidence").count()==expected
         assert len(calls)=={"speech":3,"pptx":2,"pdf":4}[mode]
+        with t.expect_download() as export:
+            click("Unduh log JSON tanpa audio")
+        import json
+        events=json.loads(export.value.path().read_text())["ollama"]
+        assert events[0]["result"]=="ready"
+        assert len(events)==len(calls)+1
+        assert events[-1]["result"]==("ollama_unavailable" if mode=="pdf" else "ok")
+        assert "Saya memilih" not in json.dumps(events)
         assert not errors,errors
         print(mode,expected,"questions OK")
         t.close()

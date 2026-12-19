@@ -1,3 +1,4 @@
+import { callLocal, describe, type Trace } from "./ollama";
 import { backup, retrieve, type Source, type Turn, words } from "./slides";
 import type { Prompt, Passage } from "./manuscript";
 
@@ -8,15 +9,19 @@ export async function decide(
   history: Turn[],
   last: Prompt | undefined,
   signal: AbortSignal,
+  log: Trace[],
 ) {
   const turn = history.at(-1);
   const current = bank.find((s) => s.id === turn?.source);
   const unused = bank.filter((s) => !history.some((t) => t.source === s.id));
   const probe_allowed = !!turn?.answer && (last?.slide?.depth ?? 0) < 2;
   if (!unused.length && !probe_allowed)
-    return { reason: "Tidak ada topik baru yang tersisa" };
+    return {
+      reason:
+        "Sesi tanya jawab selesai. Semua topik yang tersedia sudah dibahas.",
+    };
   const query = [turn?.answer, current?.text, title].filter(Boolean).join(" ");
-  const candidates = retrieve(unused, query, (s) => s.text, 8);
+  const candidates = retrieve(unused, query, (s) => s.text, 5);
   const terms = words(query + " " + (candidates[0]?.text ?? ""));
   const manuscript = retrieve(
     pool,
@@ -32,7 +37,9 @@ export async function decide(
     title: title.slice(0, 300),
     candidates,
     current: current ?? null,
-    history: history.slice(-5),
+    history: history
+      .slice(-5)
+      .map((t) => (t === turn ? t : { ...t, answer: t.answer.slice(0, 180) })),
     manuscript,
     probe_allowed,
     more: unused.length > candidates.length,
@@ -44,32 +51,28 @@ export async function decide(
   };
   let reason = "Backend lokal tidak terhubung";
   try {
-    const res = await fetch("http://127.0.0.1:8000/v1/examine", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-      signal,
-      redirect: "error",
-    });
-    if (!res.ok) {
-      reason =
-        (
-          {
-            404: "Backend perlu diperbarui",
-            429: "Layanan sibuk",
-            502: "Pertanyaan gagal diverifikasi",
-            503: "Ollama tidak tersedia",
-          } as Record<number, string>
-        )[res.status] ?? "Kesalahan " + res.status;
+    const { data: d, event } = await callLocal(
+      "examine",
+      history.length + 1,
+      log,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+        signal,
+      },
+    );
+    if (event.result !== "ok") {
+      reason = describe(event.result);
       throw Error();
     }
-    const d = await res.json();
     if (d.action === "finish" && turn)
-      return { reason: "Ollama menilai pembahasan cukup" };
+      return { reason: "Pak Arif telah menyelesaikan sesi tanya jawab." };
     const probe = d.action === "probe" && probe_allowed;
     const source = probe ? current : candidates.find((s) => s.id === d.source);
     reason = "Pertanyaan berulang atau sumber tidak sesuai";
     if (
+      !(d.action === "ask" || probe) ||
       !source ||
       source.id !== d.source ||
       typeof d.question !== "string" ||
@@ -79,8 +82,10 @@ export async function decide(
         d.question,
       ) ||
       history.some((h) => h.question.toLowerCase() === d.question.toLowerCase())
-    )
+    ) {
+      event.result = "client_validation";
       throw Error();
+    }
     const prompt: Prompt = {
       question: d.question,
       quote: source.text,
@@ -99,7 +104,6 @@ export async function decide(
     };
     return { prompt };
   } catch {
-    if (signal.aborted) reason = "Batas waktu terlewati";
     const asked = history.map((h) => h.question);
     const probe =
       probe_allowed &&
@@ -111,7 +115,13 @@ export async function decide(
       ...unused.filter((s) => !candidates.includes(s)),
     ];
     const source = choices.find((s) => backup(s, asked));
-    if (!source) return { reason: "Topik habis · " + reason };
+    if (!source)
+      return {
+        reason:
+          "Sesi tanya jawab ditutup karena tidak ada pertanyaan cadangan baru. " +
+          reason +
+          ".",
+      };
     const depth = source === current ? (last?.slide?.depth ?? 0) + 1 : 0;
     const prompt: Prompt = {
       question: backup(source, asked),

@@ -1,3 +1,4 @@
+import { callLocal, type Trace } from "../session/ollama";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Prompt } from "../session/manuscript";
 import wasm from "@echogarden/fvad-wasm/fvad.wasm?url";
@@ -20,6 +21,7 @@ export function useDialogue(
   item: Prompt,
   done: () => void,
   show: () => void,
+  log: Trace[],
   adaptive?: (answer: string, stt?: number) => void,
 ) {
   const [follow, change] = useState<Follow | null>(null);
@@ -116,7 +118,7 @@ export function useDialogue(
     let expired = false;
     const timer = window.setTimeout(() => {
       expired = true;
-      c.abort();
+      c.abort(new DOMException("timeout", "TimeoutError"));
     }, 18000);
     async function respond() {
       const buffer = new Int16Array(samples.current);
@@ -191,20 +193,24 @@ export function useDialogue(
               "Apa yang membuat Saudara yakin metode ini paling sesuai? Coba jelaskan dengan satu contoh saja.",
           };
         } else {
-          const res = await fetch(api + "follow-up", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              title: title.slice(0, 300),
-              question: item.question,
-              passage: item.quote ?? "",
-              answer: text.slice(0, 3000),
-            }),
-            signal: c.signal,
-            redirect: "error",
-          });
-          if (!res.ok) throw Error();
-          const d = await res.json();
+          const { data: d, event } = await callLocal(
+            "follow-up",
+            index + 1,
+            log,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                title: title.slice(0, 300),
+                question: item.question,
+                passage: item.quote ?? "",
+                answer: text.slice(0, 3000),
+              }),
+              signal: c.signal,
+              redirect: "error",
+            },
+          );
+          if (event.result !== "ok") throw Error();
           if (
             typeof d.question === "string" &&
             d.anchor &&

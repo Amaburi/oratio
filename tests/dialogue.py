@@ -26,6 +26,7 @@ with sync_playwright() as pw:
         else:
             r.fulfill(status=503,json={"detail":"ollama_unavailable"})
     t.route("http://127.0.0.1:8000/v1/**",stub)
+    t.route("**/v1/ollama",lambda r:r.fulfill(json={"available":True}))
     t.goto("http://localhost:4173")
     def click(*labels):
         for label in labels:t.get_by_text(label,exact=True).first.click()

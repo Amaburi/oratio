@@ -22,7 +22,8 @@ export function newStats() {
   return {
     session_id: crypto.randomUUID(),
     skipped: 0,
-    version: "0.9.1",
+    version: "0.9.1.1",
+    ollama: [] as import("./ollama").Trace[],
     settings,
     requests: [] as RequestLog[],
     reminders: [] as { phase: string; question: number | null; at: number }[],

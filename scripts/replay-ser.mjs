@@ -1,5 +1,10 @@
 import { readFileSync } from "node:fs";
-import { createFilter, shouldHint, labels } from "../src/session/stability.ts";
+import {
+  createFilter,
+  shouldHint,
+  labels,
+  settings,
+} from "../src/session/stability.ts";
 const { rows } = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const counts = {},
   prior = [];
@@ -34,3 +39,35 @@ console.log({
   originalHints: rows.filter((r) => r.hint).length,
   replayedHints: prior,
 });
+
+// Supply the first and last question number to isolate one known source.
+if (process.argv[3]) {
+  const lo = Number(process.argv[3]),
+    hi = Number(process.argv[4] ?? lo);
+  const answers = rows.filter(
+    (r) => r.phase === "jawab" && r.question >= lo && r.question <= hi,
+  );
+  if (!answers.length) throw Error("No matching answer windows");
+  const summary = { belowEntry: 0, waitingConfirmation: 0, stable: 0, held: 0 };
+  let turn, f;
+  for (const r of answers) {
+    if (turn !== r.turn_id) {
+      turn = r.turn_id;
+      f = createFilter();
+    }
+    const x = f(r.seq, r.probabilities);
+    if (x.stable === "uncertain") {
+      if (x.confidence < settings.enter) summary.belowEntry++;
+      else summary.waitingConfirmation++;
+    } else {
+      summary.stable++;
+      if (x.held) summary.held++;
+    }
+  }
+  console.log({
+    firstQuestion: lo,
+    lastQuestion: hi,
+    windows: answers.length,
+    ...summary,
+  });
+}

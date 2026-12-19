@@ -64,3 +64,14 @@ Perbarui kedua repo. Jalankan Ollama dengan qwen2.5:3b tersedia dan backend Orat
 Saat ada teks slide yang sesuai, sistem mengabaikan sebagian materi administratif dan duplikat. Teks tiap slide dibatasi 3.000 karakter untuk indeks lokal. Topik dan jumlah pertanyaan mengikuti isi, tanpa target tiga. Pemeringkatan berbasis kata memilih hingga delapan potongan yang belum ditanya dan dua bagian naskah terkait. Ringkasan singkat topik lain, pertanyaan dan jawaban terakhir (maksimal lima giliran, 600 karakter per jawaban) ikut dikirim ke backend lokal. Ollama memutuskan apakah perlu menguji klaim lain, mendalami jawaban (maksimal dua kali per potongan) atau menutup pembahasan. Sumber ditampilkan dengan nomor slide. Budi mengarahkan mahasiswa ke teks pertanyaan di layar.
 
 Saat Ollama tidak siap atau keluaran gagal diverifikasi, pertanyaan cadangan mengikuti potongan materi tersisa. Buka tiap soal di laporan untuk mengecek asal pertanyaan dan kegagalannya. Jika teks tidak cukup, alur naskah atau tiga pertanyaan umum tetap tersedia. Saat laporan disimpan ke Supabase, pertanyaan bisa memuat frasa dari slide. Transkrip penuh dan kutipan sumber tidak ikut disimpan. Tes Playwright tests/slides.py memakai respons simulasi.
+
+### Hotfix 0.9.1.1
+Pada cek mikrofon aplikasi memeriksa ketersediaan qwen2.5:3b tanpa mengirim materi.
+Ini hanya pemeriksaan inventaris. Keberhasilan membuat pertanyaan diperiksa tiap giliran.
+Unduh JSON di laporan dan periksa array `ollama`. Elemen pertama biasanya pemeriksaan
+awal. Lihat endpoint, turn, result, elapsed_ms (waktu browser), llm_ms (waktu backend)
+dan attempts. Log ini tidak menyimpan isi jawaban atau pertanyaan. Jika model hilang,
+jalankan `ollama pull qwen2.5:3b`. Jika offline, buka Ollama di Mac.
+Untuk meninjau hasil filter pada jawaban 4–8 saja, jalankan
+`node scripts/replay-ser.mjs "oratio-ser (1).json" 4 8`. Ringkasan terakhir memisahkan
+skor di bawah ambang dari skor yang masih perlu konfirmasi.

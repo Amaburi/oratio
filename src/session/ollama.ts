@@ -1,0 +1,99 @@
+export type Trace = {
+  endpoint: "ollama" | "examine" | "follow-up";
+  turn: number;
+  result: string;
+  elapsed_ms: number;
+  http?: number;
+  llm_ms?: number;
+  attempts?: number;
+  load_ms?: number;
+  prompt_eval_ms?: number;
+  eval_ms?: number;
+  upstream_status?: number;
+};
+const messages: Record<string, string> = {
+  ollama_timeout: "Qwen melewati batas waktu",
+  client_timeout: "Waktu tunggu aplikasi habis",
+  model_missing: "Model qwen2.5:3b belum tersedia",
+  ollama_offline: "Ollama tidak terhubung",
+  ollama_transport: "Koneksi ke Ollama terganggu",
+  ollama_http: "Ollama menolak permintaan",
+  ollama_protocol: "Respons Ollama tidak terbaca",
+  ungrounded: "Pertanyaan gagal diverifikasi",
+  busy: "Layanan sedang sibuk",
+  backend_offline: "Backend lokal tidak terhubung",
+  backend_old: "Perbarui backend untuk diagnosis Ollama",
+  invalid_exam: "Materi tidak lolos pemeriksaan format",
+  ollama_unavailable: "Permintaan Ollama gagal",
+  invalid_response: "Respons backend tidak terbaca",
+  client_validation: "Pertanyaan berulang atau sumber tidak sesuai",
+};
+export function describe(key: string) {
+  return messages[key] ?? "Layanan pertanyaan belum siap";
+}
+export async function callLocal(
+  endpoint: Trace["endpoint"],
+  turn: number,
+  log: Trace[],
+  init: RequestInit,
+) {
+  const start = performance.now();
+  const event: Trace = {
+    endpoint,
+    turn,
+    result: "backend_offline",
+    elapsed_ms: 0,
+  };
+  try {
+    const res = await fetch("http://127.0.0.1:8000/v1/" + endpoint, {
+      ...init,
+      cache: "no-store",
+      redirect: "error",
+    });
+    event.http = res.status;
+    event.result = "invalid_response";
+    const data = await res.json().catch(() => null);
+    if (data)
+      for (const k of [
+        "llm_ms",
+        "load_ms",
+        "prompt_eval_ms",
+        "eval_ms",
+        "attempts",
+        "upstream_status",
+      ] as const)
+        if (Number.isFinite(data[k])) event[k] = data[k];
+    if (!res.ok) {
+      event.result =
+        typeof data?.detail === "string" && Object.hasOwn(messages, data.detail)
+          ? data.detail
+          : ((
+              {
+                404: "backend_old",
+                429: "busy",
+                502: "ungrounded",
+                503: "ollama_unavailable",
+                504: "ollama_timeout",
+              } as Record<number, string>
+            )[res.status] ?? "http_" + res.status);
+    } else if (data && typeof data === "object" && !Array.isArray(data)) {
+      event.result =
+        endpoint === "ollama"
+          ? data.available === true
+            ? "ready"
+            : "invalid_response"
+          : "ok";
+    }
+    return { data, event };
+  } catch {
+    if (init.signal?.aborted)
+      event.result =
+        init.signal.reason?.name === "TimeoutError"
+          ? "client_timeout"
+          : "cancelled";
+    return { data: null, event };
+  } finally {
+    event.elapsed_ms = Math.round(performance.now() - start);
+    log.push(event);
+  }
+}

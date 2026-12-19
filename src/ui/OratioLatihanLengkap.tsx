@@ -1,3 +1,4 @@
+import { callLocal, describe, type Trace } from "../session/ollama";
 import { useSlides } from "./useSlides";
 import { decide } from "../session/exam";
 import type { Turn } from "../session/slides";
@@ -70,6 +71,34 @@ export const OratioLatihanLengkap = ({
   const thesis = useManuscript(pdf.bank.length > 0);
   const [plan, freeze] = useState(standard);
   const audio = useInput(p, live);
+  const ser = useSer(audio.input, p, q, hint);
+  const [check, setCheck] = useState("");
+  const trace = React.useRef<Trace[]>([]);
+  useEffect(() => {
+    if (p !== "mic") return;
+    setCheck("Memeriksa Ollama…");
+    const log: Trace[] = [];
+    trace.current = log;
+    let live = true;
+    const c = new AbortController();
+    const timer = setTimeout(
+      () => c.abort(new DOMException("timeout", "TimeoutError")),
+      3500,
+    );
+    callLocal("ollama", 0, log, { signal: c.signal }).then(({ event }) => {
+      clearTimeout(timer);
+      if (live)
+        setCheck(
+          event.result === "ready"
+            ? "Ollama terhubung · qwen2.5:3b terpasang"
+            : describe(event.result) + ". Latihan tetap bisa dilanjutkan.",
+        );
+    });
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [p]);
   const dialogue = useDialogue(
     p,
     audio.input,
@@ -78,6 +107,7 @@ export const OratioLatihanLengkap = ({
     plan[q] ?? standard[0],
     finishSpeech,
     () => go("tanya"),
+    trace.current,
     adaptive
       ? (text, ms) => advanceSlide(dialogue.duration ?? 0, text, ms)
       : undefined,
@@ -116,7 +146,7 @@ export const OratioLatihanLengkap = ({
     if (!preparing) return;
     const controller = new AbortController();
     const timer = window.setTimeout(
-      () => controller.abort(),
+      () => controller.abort(new DOMException("timeout", "TimeoutError")),
       turns.length ? 18000 : 46000,
     );
     request.current = decide(
@@ -126,6 +156,7 @@ export const OratioLatihanLengkap = ({
       turns,
       plan.at(-1),
       controller.signal,
+      trace.current,
     ).finally(() => clearTimeout(timer));
     return () => {
       clearTimeout(timer);
@@ -160,7 +191,6 @@ export const OratioLatihanLengkap = ({
     };
   }, [p]);
 
-  const ser = useSer(audio.input, p, q, hint);
   useEffect(() => {
     if (!live && !["siap", "mic"].includes(p)) {
       pdf.select(null);
@@ -244,6 +274,7 @@ export const OratioLatihanLengkap = ({
     why("");
     freeze(adaptive ? [] : thesis.plan);
     ser.reset();
+    if (ser.stats.current) ser.stats.current.ollama = trace.current;
     Seen([]);
     Begun([]);
     Talk(0);
@@ -582,6 +613,7 @@ export const OratioLatihanLengkap = ({
           {back("siap")}
           <small>Persiapan · 02 / 02</small>
           <h1>Cek mikrofon</h1>
+          <p role="status">{check}</p>
           <p>
             Saat mikrofon aktif, jawaban utama hingga dua menit diproses oleh
             Whisper di komputer ini. Ollama lokal menerima transkrip, judul,
