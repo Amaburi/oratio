@@ -543,3 +543,24 @@ body {
     aspect-ratio: 16/9;
   }
 }
+.ot .manuscript {
+  border-block: 1px solid #99866777;
+  margin: 24px 0;
+  padding-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.ot .manuscript p {
+  font-size: 16px;
+}
+.ot .evidence blockquote,
+.ot .manuscript blockquote {
+  font-size: 17px;
+  line-height: 1.5;
+  margin: 14px 0;
+  max-height: 10em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.ot .evidence summary {
+  font-size: 16px;
+}

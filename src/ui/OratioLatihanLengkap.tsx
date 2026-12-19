@@ -1,3 +1,4 @@
+import { standard, useManuscript, Evidence } from "./Manuscript";
 import { ExaminerRoom } from "./ExaminerRoom";
 import { useExaminerVoice } from "./useExaminerVoice";
 import { useSer, SerReport } from "../session/ser";
@@ -20,7 +21,7 @@ import {
   Printer,
 } from "lucide-react";
 import "./room.css";
-import { qs, tips, clock, statusOf, type Session } from "../session/report";
+import { clock, statusOf, type Session } from "../session/report";
 import { Account } from "./Account";
 import { db, persist } from "../session/cloud";
 import { reduceSession, fresh } from "../session/flow";
@@ -56,10 +57,16 @@ export const OratioLatihanLengkap = ({
     [start, K] = useState(0),
     [nudges, N] = useState<number[]>([]);
   const pdf = useDeck();
+  const thesis = useManuscript();
+  const [plan, freeze] = useState(standard);
   const audio = useInput(p, live);
   const ser = useSer(audio.input, p, q, hint);
   useEffect(() => {
-    if (!live && !["siap", "mic"].includes(p)) pdf.select(null);
+    if (!live && !["siap", "mic"].includes(p)) {
+      pdf.select(null);
+      thesis.clear();
+      freeze(standard);
+    }
   }, [p]);
   const control = (
     <div className="controls">
@@ -81,7 +88,7 @@ export const OratioLatihanLengkap = ({
   );
   const dark = live || p === "awal";
   useEffect(() => setNotice(""), [p, idx]);
-  const examiner = useExaminerVoice(p, qs[q], sound);
+  const examiner = useExaminerVoice(p, plan[q].question, sound);
   useEffect(() => {
     if (!["slide", "jawab"].includes(p)) return;
     let id = setInterval(() => dispatch({ type: "tick" }), 1000);
@@ -91,6 +98,7 @@ export const OratioLatihanLengkap = ({
     if (p === "slide" && time >= mins * 60) go("tanya");
   }, [time, p]);
   const begin = () => {
+    freeze(thesis.plan);
     ser.reset();
     Seen([]);
     Begun([]);
@@ -111,6 +119,7 @@ export const OratioLatihanLengkap = ({
     B([
       {
         id: crypto.randomUUID(),
+        plan,
         ser: ser.stats.current ?? undefined,
         title,
         time,
@@ -367,6 +376,7 @@ export const OratioLatihanLengkap = ({
               Gunakan empat slide contoh
             </label>
           )}
+          {thesis.ui}
           <label>
             <input type="checkbox" checked={hint} onChange={() => H(!hint)} />{" "}
             Aktifkan bantuan humor
@@ -411,7 +421,7 @@ export const OratioLatihanLengkap = ({
               <p role="status">{examiner.error}</p>
             </div>
           )}
-          {pdf.file && !pdf.doc
+          {thesis.busy || (pdf.file && !pdf.doc)
             ? null
             : title.trim()
               ? btn("Periksa mikrofon", () => {
@@ -502,7 +512,8 @@ export const OratioLatihanLengkap = ({
                 Pertanyaan 0{q + 1} / 03 · Pak Arif
                 {examiner.speaking ? " sedang berbicara" : ""}
               </small>
-              <h1>{qs[q]}</h1>
+              <h1>{plan[q].question}</h1>
+              <Evidence item={plan[q]} key={q} />
               {examiner.error && <p role="status">{examiner.error}</p>}
               {p === "tanya" ? (
                 <nav>
@@ -515,13 +526,17 @@ export const OratioLatihanLengkap = ({
                     onClick={() =>
                       examiner.speaking
                         ? examiner.stop()
-                        : examiner.speak(qs[q])
+                        : examiner.speak(plan[q].question)
                     }
                   >
                     <Volume2 />
                     {examiner.speaking ? "Hentikan suara" : "Ulangi"}
                   </button>
-                  <button onClick={examiner.useLocal}>Putar audio lokal</button>
+                  {!plan[q].page && (
+                    <button onClick={examiner.useLocal}>
+                      Putar audio lokal
+                    </button>
+                  )}
                 </nav>
               ) : (
                 <>
@@ -555,7 +570,7 @@ export const OratioLatihanLengkap = ({
           <div>
             <small>Pak Arif · Jeda sejenak</small>
             <h2>“Tarik napas dulu. Yang perlu diringkas itu abstraknya.”</h2>
-            <p>{tips[q]}</p>
+            <p>{plan[q].tip}</p>
             {btn("Lanjutkan", () => go(prior))}
           </div>
         </main>
@@ -592,14 +607,16 @@ export const OratioLatihanLengkap = ({
             <b>{clock(rep.time - rep.talk)}</b>
           </div>
           <h2>Tinjau jawaban</h2>
-          {qs.map((x, i) => (
-            <details key={x}>
+          {(rep.plan ?? standard).map((item, i) => (
+            <details key={i}>
               <summary>
-                {x} · {statusOf(rep, i)}
+                {item.question} · {statusOf(rep, i)}
               </summary>
               <p>
-                {tips[i]} {rep.n.includes(i) && "Petunjuk dibuka saat latihan."}
+                {item.tip}{" "}
+                {rep.n.includes(i) && "Petunjuk dibuka saat latihan."}
               </p>
+              <Evidence item={item} />
               <label>
                 Catatan pribadi
                 <textarea
@@ -653,12 +670,12 @@ export const OratioLatihanLengkap = ({
           <h3>Fokus berikutnya</h3>
           <p>
             {
-              tips[
+              (rep.plan ?? standard)[
                 Math.max(
                   0,
-                  qs.findIndex((_, i) => !(rep.a[i] >= 0)),
+                  standard.findIndex((_, i) => !(rep.a[i] >= 0)),
                 )
-              ]
+              ].tip
             }
           </p>
           <nav>

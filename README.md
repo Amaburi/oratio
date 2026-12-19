@@ -36,3 +36,10 @@ Jalankan [backend](https://github.com/Amaburi/oratio-backend) di komputer yang s
 Pada presentasi dan tanya jawab, Three.js memuat geometri ruang dan Pak Arif dengan tekstur proyeksi dari sidang.webp. Kamera tetap. Kepala bergerak mengikuti status pembaca suara dan giliran mahasiswa. Gerakan ini tidak menilai jawaban dan belum mencakup sinkronisasi bibir. Pilih Gambar statis untuk menonaktifkan WebGL selama tab terbuka. Tanpa WebGL, gambar tetap tersedia. Preferensi pengurangan gerakan sistem menghentikan animasi.
 
 Uji dengan npm run preview di localhost port 4173 dan python tests/room.py (Playwright Chromium). Gunakan python tests/media.py untuk alur mikrofon dan suara.
+
+## Naskah v0.7
+Pada Atur sidangmu, pilih PDF presentasi untuk ditayangkan dan PDF naskah untuk bahan tiga pertanyaan. Keduanya opsional dan dibaca terpisah oleh PDF.js. Batas naskah 32 MB, 300 halaman, 1,5 juta karakter. Gunakan PDF dengan lapisan teks. Nomor sumber mengikuti urutan halaman PDF termasuk sampul.
+
+Pencarian kalimat dan templat pertanyaan berbasis aturan lokal. Cek relevansi sebelum mulai, terutama pada tata letak multikolom. Ganti kutipan bila ada alternatif. Topik tanpa bukti menggunakan pertanyaan umum. Belum ada OCR, Ollama, atau analisis jawaban lisan. Pertanyaan khusus dibacakan hanya jika suara Indonesia lokal tersedia dan dipilih. MP3 standar tidak digunakan untuk pertanyaan khusus.
+
+Saat pengguna menyimpan laporan, Supabase menerima pertanyaan, petunjuk, topik dan nomor halaman bersama ringkasan sesi. PDF, kutipan dan log SER tetap lokal. Muat ulang menghapus kutipan. Jalankan python tests/manuscript.py dengan Vite preview, Playwright Chromium dan ReportLab.

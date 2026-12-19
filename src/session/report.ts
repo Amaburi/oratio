@@ -1,4 +1,5 @@
 export interface Session {
+  plan?: import("./manuscript").Prompt[];
   ser?: ReturnType<typeof import("./ser").newStats>;
   id: string;
   title: string;

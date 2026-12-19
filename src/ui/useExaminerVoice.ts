@@ -67,7 +67,18 @@ export function useExaminerVoice(
   function speak(text: string) {
     stop();
     warn("");
-    if (local || !voice || !synth || !window.SpeechSynthesisUtterance) {
+    if (page === "tanya" && !qs.includes(question) && !voice?.localService) {
+      warn(
+        "Pertanyaan naskah tersedia dalam teks. Untuk suara, pilih suara Indonesia di perangkat.",
+      );
+      return;
+    }
+    if (
+      (local && (page !== "tanya" || qs.includes(question))) ||
+      !voice ||
+      !synth ||
+      !window.SpeechSynthesisUtterance
+    ) {
       playLocal();
       return;
     }

@@ -34,7 +34,7 @@ with sync_playwright() as pw:
             for label in labels:t.get_by_text(label,exact=True).first.click()
         click("Coba sebagai tamu","Siapkan latihan")
         def choose(data):
-            t.locator('input[type=file]').set_input_files(dict(name='s.pdf',mimeType='application/pdf',buffer=data))
+            t.get_by_label('PDF presentasi',exact=False).set_input_files(dict(name='s.pdf',mimeType='application/pdf',buffer=data))
         choose(b'invalid')
         t.get_by_text("PDF tidak bisa",exact=False).wait_for()
         choose(pdf())
