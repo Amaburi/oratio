@@ -14,11 +14,12 @@ export async function reports(owner: string): Promise<Session[]> {
   return data.map((row) => ({ ...row.report, id: row.id }));
 }
 export async function persist(owner: string, report: Session) {
+  const { ser: _localOnly, ...summary } = report;
   if (!db) throw Error();
   const { error } = await db
     .from("practice_sessions")
     .upsert(
-      { id: report.id, owner_id: owner, report },
+      { id: report.id, owner_id: owner, report: summary },
       { onConflict: "owner_id,id" },
     );
   if (error) throw error;

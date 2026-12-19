@@ -45,7 +45,7 @@ export function useInput(page: string, live: boolean) {
     wait(true);
     let ctx: AudioContext | undefined, stream: MediaStream | undefined;
     try {
-      ctx = new AudioContext();
+      ctx = new AudioContext({ sampleRate: 16000 });
       await ctx.resume();
       if (id !== token.current) {
         void ctx.close();

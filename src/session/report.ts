@@ -1,4 +1,5 @@
 export interface Session {
+  ser?: ReturnType<typeof import("./ser").newStats>;
   id: string;
   title: string;
   time: number;

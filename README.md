@@ -13,10 +13,9 @@ Buka alamat lokal yang muncul. Pilih **Coba sebagai tamu**, atur sesi, pilih PDF
 Jalankan `npm test` untuk aturan laporan, `npm run build` untuk TypeScript dan bundel produksi, lalu `npm run preview` untuk mencobanya.
 Uji jalur izin ditolak, jeda, lanjut, lewati pertanyaan, akhiri lebih awal dan buka ulang catatan dari riwayat.
 
-## Media lokal v0.3
+## Media lokal v0.5
 - src/ui mengelola tampilan dan alur sesi. src/session/report.ts memuat kontrak sesi, bank pertanyaan, durasi dan status. src/assets berisi gambar WebP lokal.
-- PDF.js merender halaman di perangkat. Gunakan PDF tanpa kata sandi. Mikrofon memerlukan HTTPS atau localhost dan izin pengguna. Indikator mengukur level sinyal termasuk derau. Suara penguji menggunakan sintesis suara peramban jika tersedia. Tanpa konfigurasi Supabase, akun dan riwayat memakai mode demo. Belum ada unggah audio atau penilaian SER. Petunjuk manual.
-- Tahap berikutnya integrasikan SER terpisah dengan input mono 16 kHz, jendela 2,5 detik dan hop 1,25 detik. Pisahkan giliran penguji dari audio mahasiswa.
+- PDF.js merender halaman di perangkat. Gunakan PDF tanpa kata sandi. Mikrofon memerlukan HTTPS atau localhost dan izin pengguna. Indikator mengukur level sinyal termasuk derau. Suara penguji menggunakan sintesis suara peramban jika tersedia. Tanpa konfigurasi Supabase, akun dan riwayat memakai mode demo.
 
 ## Supabase opsional
 
@@ -25,3 +24,10 @@ Uji jalur izin ditolak, jeda, lanjut, lewati pertanyaan, akhiri lebih awal dan b
 3. Salin konfigurasi dengan `cp .env.example .env.local`. Isi VITE_SUPABASE_URL dan VITE_SUPABASE_PUBLISHABLE_KEY menggunakan URL proyek dan publishable key. Jangan masukkan secret atau service role key ke frontend.
 4. Mulai ulang dev server. Daftar, konfirmasi email bila diperlukan, lalu masuk. Tekan **Simpan laporan dan catatan** setelah latihan dan setelah menyunting catatan. Tanpa tindakan ini, perubahan hanya ada di memori. Tidak ada sinkronisasi antar-tab.
 5. Uji dengan dua akun fiktif sebelum memakai data peserta. Ikuti [rencana verifikasi](IMPLEMENTATION.md).
+
+## Uji SER lokal v0.5
+Jalankan [backend](https://github.com/Amaburi/oratio-backend) di komputer yang sama. Buka http://localhost:5173 dengan npm run dev. Pada cek mikrofon aktifkan mikrofon lalu centang Analisis suara lokal. Coba berbicara selama 10 detik, jeda, lanjutkan, lalu jawab satu pertanyaan. Periksa Prediksi suara pada laporan dan unduh log sebelum memuat ulang.
+
+- WebSocket lokal ws://127.0.0.1:8000/v1/ser hanya selama presentasi dan jawaban. PCM16 mono 16 kHz, jendela 2,5 detik, langkah 1,25 detik. Filter WebRTC VAD minimal 20 dari 125 frame 20 ms. Derau masih bisa lolos. Tidak ada penyimpanan audio oleh fitur ini.
+- Aturan percobaan jika bantuan humor aktif memakai tiga jendela berurutan dengan jumlah probabilitas marah dan sedih minimal 0,8, jeda pengingat 30 detik. Belum divalidasi untuk mahasiswa.
+- Log lokal mencatat milidetik pada jam peramban, ready merupakan estimasi waktu jendela lengkap, applied waktu permintaan pembaruan UI sebelum render. Hasil terlambat minimal 1 detik dibuang. P95 terbatas pada hasil yang dipakai sehingga tidak membuktikan target latensi sistem. Log tidak disinkronkan ke Supabase oleh modul SER.

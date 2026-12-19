@@ -1,3 +1,4 @@
+import { useSer, SerReport } from "../session/ser";
 import { useDeck, Sheet } from "./Deck";
 import { useInput, Meter } from "./Microphone";
 import "./arif.css";
@@ -54,6 +55,7 @@ export const OratioLatihanLengkap = ({
     [nudges, N] = useState<number[]>([]);
   const pdf = useDeck();
   const audio = useInput(p, live);
+  const ser = useSer(audio.input, p, q, hint);
   useEffect(() => {
     if (!live && !["siap", "mic"].includes(p)) pdf.select(null);
   }, [p]);
@@ -63,6 +65,7 @@ export const OratioLatihanLengkap = ({
       {audio.input ? (
         <>
           <Meter node={audio.input.node} />
+          {ser.control}
           <button onClick={audio.stop}>Matikan mikrofon</button>
         </>
       ) : audio.waiting ? (
@@ -97,6 +100,7 @@ export const OratioLatihanLengkap = ({
     if (p === "slide" && time >= mins * 60) go("tanya");
   }, [time, p]);
   const begin = () => {
+    ser.reset();
     Seen([]);
     Begun([]);
     Talk(0);
@@ -116,6 +120,7 @@ export const OratioLatihanLengkap = ({
     B([
       {
         id: crypto.randomUUID(),
+        ser: ser.stats.current ?? undefined,
         title,
         time,
         a,
@@ -394,8 +399,9 @@ export const OratioLatihanLengkap = ({
           <h1>Cek mikrofon</h1>
           <p>
             Ucapkan judul skripsimu untuk mengecek level suara. Audio diproses
-            lokal tanpa direkam atau dikirim. Mikrofon dibisukan saat jeda dan
-            giliran penguji.
+            lokal saat pengecekan. Jika analisis diaktifkan, potongan suara
+            dikirim ke server di komputer ini selama presentasi dan jawaban.
+            Mikrofon dibisukan saat jeda dan giliran penguji.
           </p>
           {control}
           {audio.input
@@ -609,9 +615,7 @@ export const OratioLatihanLengkap = ({
             </>
           )}
           <h2>Prediksi suara</h2>
-          <p>
-            Belum ada data. Simulasi ini tidak menilai suara atau isi jawaban.
-          </p>
+          <SerReport data={rep.ser} />
           <h3>Fokus berikutnya</h3>
           <p>
             {
