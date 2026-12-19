@@ -110,35 +110,93 @@ export function retrieve<T>(
     .slice(0, n)
     .map((x) => x.item);
 }
-export function backup(s: Source) {
-  const subject =
-    s.text.length > 98
-      ? s.text.slice(0, 98).replace(/\s+\S*$/, "") + "…"
-      : s.text;
-  const number = s.text.match(
-    /\d+(?:[.,]\d+)?\s*(?:%|ms\b|detik\b|responden\b|sampel\b)/i,
-  );
-  if (number)
-    return (
-      "Pada slide " +
-      s.slide +
-      ", bagaimana Saudara memperoleh angka " +
-      number[0] +
-      " dan apa dasar pembandingnya?"
+// Offline only. Prefer failure cases supported by the material over reading a heading.
+const challenges: [RegExp, string][] = [
+  [
+    /nomor unik|penomoran/i,
+    "Jika dua petugas mengajukan dokumen bersamaan, bagaimana sistem mencegah keduanya mendapat nomor yang sama?",
+  ],
+  [
+    /approval|persetujuan bertahap/i,
+    "Jika isi dokumen berubah setelah disetujui, bagaimana sistem memastikan persetujuan berlaku untuk versi yang benar?",
+  ],
+  [
+    /kontrol akses|hak akses/i,
+    "Jika hak akses dicabut saat pengguna masih masuk, bagaimana Anda menguji bahwa permintaan berikutnya ditolak?",
+  ],
+  [
+    /impor.*excel/i,
+    "Jika impor Excel terputus di tengah, bagaimana Anda mencegah baris yang sudah tersimpan masuk dua kali saat dicoba ulang?",
+  ],
+  [
+    /jejak audit/i,
+    "Jika dua perubahan terjadi hampir bersamaan, bagaimana jejak audit menunjukkan urutan dan pelaku tiap perubahan?",
+  ],
+  [
+    /latensi|real.time/i,
+    "Jika waktu pengumpulan audio ikut dihitung, apakah target latensi masih tercapai pada perangkat paling lambat?",
+  ],
+  [
+    /inesco|hubert|wav2vec/i,
+    "Jika penutur dalam data uji belum pernah muncul saat pelatihan, bagaimana Anda mengukur perubahan kinerja model?",
+  ],
+  [
+    /sampel|sampling|responden/i,
+    "Kelompok mana yang paling mungkin terlewat saat pengambilan sampel, dan ke arah mana hasilnya akan bias?",
+  ],
+  [
+    /derau|noise/i,
+    "Bagaimana Anda menguji ketahanan model terhadap jenis derau yang belum pernah muncul saat pelatihan?",
+  ],
+  [
+    /uji fungsional|pengujian fungsional/i,
+    "Kasus gagal apa yang masih mungkin lolos meski seluruh pengujian fungsional berhasil?",
+  ],
+];
+export function backup(s: Source, previous: string[] = []) {
+  const options = challenges
+    .filter(([pattern]) => pattern.test(s.text))
+    .map(([, q]) => q);
+  const pct = s.text.match(/\d+(?:[.,]\d+)?\s*%/);
+  if (pct)
+    options.unshift(
+      /akurasi|klasifikasi/i.test(s.text)
+        ? "Jika model selalu memilih kelas terbanyak, seberapa jauh akurasinya dari " +
+            pct[0] +
+            "?"
+        : "Jika dasar perhitungannya berubah, seberapa stabil angka " +
+            pct[0] +
+            "?",
     );
-  if (/metode|pendekatan|algoritma|model/i.test(s.text))
-    return (
-      "Pada slide " +
-      s.slide +
-      ", apa alasan pemilihan pendekatan dalam “" +
-      subject +
-      "” dibanding alternatifnya?"
+  if (!options.length) {
+    const topic = s.text
+      .replace(/^\s*\d*\s*[/.)-]?\s*/, "")
+      .replace(
+        /^(?:(?:tujuan|metode|hasil|latar belakang|kesimpulan|pembahasan)\s+)+/i,
+        "",
+      )
+      .split(/[.!?:;]/)[0]
+      .trim()
+      .split(/\s+/)
+      .slice(0, 6)
+      .join(" ")
+      .replace(/\s+(dan|yang|untuk|di|ke|pada)$/i, "");
+    if (topic.length < 5 || topic.length > 65) return "";
+    options.push(
+      "Dalam pembahasan " +
+        topic +
+        ", temuan apa yang akan membuat Anda mengubah kesimpulan?",
     );
+  }
   return (
-    "Apa bukti utama yang mendukung “" +
-    subject +
-    "” pada slide " +
-    s.slide +
-    "?"
+    options.find(
+      (q) =>
+        !previous.some(
+          (old) =>
+            old === q ||
+            old.split(" ").slice(-6).join(" ") ===
+              q.split(" ").slice(-6).join(" "),
+        ),
+    ) ?? ""
   );
 }

@@ -564,3 +564,48 @@ body {
 .ot .evidence summary {
   font-size: 16px;
 }
+
+.ot.hall main.portrait h1 {
+  font-size: clamp(1.65rem, 3vw, 2.65rem);
+  line-height: 1.15;
+  text-wrap: pretty;
+  margin: 18px 0;
+}
+.ot.hall main.portrait > div:last-child {
+  min-width: 0;
+}
+.ot.hall footer[hidden] {
+  visibility: hidden;
+}
+.ot .thinking {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #f4ca83;
+}
+.ot .thinking::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ot .thinking::before {
+    animation: ponder 1s ease-in-out infinite alternate;
+  }
+}
+@keyframes ponder {
+  to {
+    opacity: 0.3;
+  }
+}
+@media (min-width: 801px) {
+  .ot.hall main.portrait {
+    align-items: start;
+    margin: clamp(0px, calc(50dvh - 320px), 14vh) auto auto;
+  }
+  .ot.hall main.portrait .examiner-room {
+    margin-top: 0;
+  }
+}

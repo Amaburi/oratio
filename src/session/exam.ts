@@ -74,6 +74,10 @@ export async function decide(
       source.id !== d.source ||
       typeof d.question !== "string" ||
       !d.question.endsWith("?") ||
+      d.question.length > 165 ||
+      /apa bukti utama yang mendukung|contoh konkret dari penelitian|\d+\s*\/\s*[A-Z]{3}/i.test(
+        d.question,
+      ) ||
       history.some((h) => h.question.toLowerCase() === d.question.toLowerCase())
     )
       throw Error();
@@ -96,17 +100,26 @@ export async function decide(
     return { prompt };
   } catch {
     if (signal.aborted) reason = "Batas waktu terlewati";
-    const source = candidates.find(
-      (s) => !history.some((h) => h.question === backup(s)),
-    );
+    const asked = history.map((h) => h.question);
+    const probe =
+      probe_allowed &&
+      current &&
+      /tidak tahu|belum diuji|belum tahu|belum pernah/i.test(turn.answer);
+    const choices = [
+      ...(probe && current ? [current] : []),
+      ...candidates,
+      ...unused.filter((s) => !candidates.includes(s)),
+    ];
+    const source = choices.find((s) => backup(s, asked));
     if (!source) return { reason: "Topik habis · " + reason };
+    const depth = source === current ? (last?.slide?.depth ?? 0) + 1 : 0;
     const prompt: Prompt = {
-      question: backup(source),
+      question: backup(source, asked),
       quote: source.text,
       page: source.slide,
-      topic: "Presentasi",
+      topic: depth ? "Pendalaman" : "Presentasi",
       tip: "Jelaskan kaitan klaim di slide ini dengan bukti penelitian.",
-      slide: { id: source.id, depth: 0, mode: "Cadangan", reason },
+      slide: { id: source.id, depth, mode: "Cadangan", reason },
     };
     return { prompt };
   }

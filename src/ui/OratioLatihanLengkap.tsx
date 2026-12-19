@@ -109,20 +109,34 @@ export const OratioLatihanLengkap = ({
       );
     go("pilih");
   }
+  // Start the opening turn during the presentation and reuse it on entry.
+  const preparing = adaptive && (p === "slide" || p === "pilih");
+  const request = React.useRef<ReturnType<typeof decide> | null>(null);
   useEffect(() => {
-    if (p !== "pilih") return;
-    let live = true;
+    if (!preparing) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 25000);
-    decide(
+    const timer = window.setTimeout(
+      () => controller.abort(),
+      turns.length ? 18000 : 46000,
+    );
+    request.current = decide(
       pdf.bank,
       thesis.poolAll,
       title,
       turns,
       plan.at(-1),
       controller.signal,
-    ).then((result) => {
+    ).finally(() => clearTimeout(timer));
+    return () => {
       clearTimeout(timer);
+      controller.abort();
+      request.current = null;
+    };
+  }, [preparing, turns]);
+  useEffect(() => {
+    if (p !== "pilih") return;
+    let live = true;
+    request.current?.then((result) => {
       if (!live) return;
       const prompt = result.prompt;
       if (!prompt) {
@@ -143,8 +157,6 @@ export const OratioLatihanLengkap = ({
     });
     return () => {
       live = false;
-      clearTimeout(timer);
-      controller.abort();
     };
   }, [p]);
 
@@ -205,7 +217,7 @@ export const OratioLatihanLengkap = ({
     question,
     q,
     adaptive && plan[q]?.slide
-      ? plan[q].slide?.depth
+      ? plan[q]?.slide?.depth
         ? 10
         : 18
       : dialogue.follow?.clip,
@@ -341,6 +353,7 @@ export const OratioLatihanLengkap = ({
         (dark ? "dark " : "") +
         (["undang", "simpulan", "tutup"].includes(p) ||
         p === "awal" ||
+        p === "pilih" ||
         p === "review" ||
         p === "tanya" ||
         p === "jawab"
@@ -651,16 +664,7 @@ export const OratioLatihanLengkap = ({
             {btn("Tanya jawab", enterQuestions)}
           </nav>
         </main>
-      ) : p === "pilih" ? (
-        <main className="short">
-          <small>Pak Arif · Tanya jawab</small>
-          <h2 role="status">
-            {turns.length
-              ? "Meninjau jawaban dan materi…"
-              : "Membaca materi presentasi…"}
-          </h2>
-        </main>
-      ) : p === "tanya" || p === "jawab" || p === "review" ? (
+      ) : p === "pilih" || p === "tanya" || p === "jawab" || p === "review" ? (
         <>
           <main className="portrait">
             <ExaminerRoom
@@ -669,20 +673,24 @@ export const OratioLatihanLengkap = ({
             />
             <div>
               <small>
-                {dialogue.follow || plan[q].slide?.depth
+                {dialogue.follow || plan[q]?.slide?.depth
                   ? "Pendalaman"
                   : "Pertanyaan"}{" "}
                 {q + 1} {adaptive ? "" : "/ " + plan.length} · Pak Arif
                 {examiner.speaking ? " sedang berbicara" : ""}
               </small>
-              <h1>{question}</h1>
+              <h1>{question || "Mari kita bahas presentasi Saudara."}</h1>
               {dialogue.follow?.anchor && (
                 <p>Merujuk jawabanmu “{dialogue.follow.anchor}”</p>
               )}
               <Evidence item={plan[q]} key={q} />
               {examiner.error && <p role="status">{examiner.error}</p>}
-              {p === "review" ? (
-                <p role="status">Pak Arif sedang menanggapi…</p>
+              {p === "review" || p === "pilih" ? (
+                <p role="status" className="thinking">
+                  {question
+                    ? "Pak Arif menimbang jawabanmu"
+                    : "Pak Arif membaca materi"}
+                </p>
               ) : p === "tanya" ? (
                 <nav>
                   {btn("Mulai menjawab", startAnswer)}
@@ -709,7 +717,7 @@ export const OratioLatihanLengkap = ({
               )}
             </div>
           </main>
-          <footer>
+          <footer hidden={p === "pilih"}>
             {hint && p !== "review" && (
               <button
                 onClick={() => {

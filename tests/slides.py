@@ -38,6 +38,9 @@ with sync_playwright() as pw:
         def respond(r):
             data=r.request.post_data_json
             calls.append(data)
+            if len(calls)>1:
+                assert t.locator(".pilih .examiner-room").count()==1
+                assert t.locator(".pilih main.short").count()==0
             if mode=='pdf':
                 r.fulfill(status=503,json={})
             elif mode=="speech" and len(calls)==2:
@@ -64,6 +67,9 @@ with sync_playwright() as pw:
         click("Tanya jawab")
         expected={"speech":2,"pptx":1,"pdf":4}[mode]
         for i in range(expected):
+            t.get_by_text("Lewati",exact=True).first.wait_for()
+            assert not t.locator(".evidence").evaluate("e=>e.open")
+            assert t.evaluate("()=>{const face=document.querySelector('.examiner-room'); window.firstFace ??= face; return face !== null && face===window.firstFace}")
             t.locator(".evidence").wait_for()
             if mode=="pptx":
                 assert "HuBERT" in t.locator("h1").inner_text()

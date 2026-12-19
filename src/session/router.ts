@@ -25,7 +25,9 @@ export function usePage() {
     if (location.hash !== "#" + next)
       history[live ? "replaceState" : "pushState"](null, "", "#" + next);
     set(to);
-    window.scrollTo(0, 0);
+    const room = ["jawab", "review", "pilih"];
+    if (![...room, "tanya"].includes(page) || !room.includes(to))
+      window.scrollTo(0, 0);
   }
   return { p: page, go, live };
 }

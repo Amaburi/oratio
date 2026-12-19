@@ -169,7 +169,7 @@ export function useManuscript(adaptive = false) {
 export function Evidence({ item }: { item?: Prompt }) {
   if (!item?.page) return null;
   return (
-    <details className="evidence" open={!!item.quote}>
+    <details className="evidence" open={!item.slide && !!item.quote}>
       <summary>
         {item.topic} · {item.slide ? "Slide" : "PDF hlm."} {item.page}
       </summary>
