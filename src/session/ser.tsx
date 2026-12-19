@@ -5,6 +5,16 @@ export function newStats() {
   return {
     session_id: crypto.randomUUID(),
     skipped: 0,
+    diagnostics: {
+      mic: false,
+      attempts: 0,
+      connections: 0,
+      windows: 0,
+      sent: 0,
+      replies: 0,
+      failures: [] as string[],
+      lastReason: "",
+    },
     lastHint: -30000,
     rows: [] as {
       turn_id: string;
@@ -37,7 +47,11 @@ export function useSer(
     set("");
     if (!input) enable(false);
     const s = stats.current;
+    if (active && input && s) s.diagnostics.mic = true;
     if (!on || !active || !input || !s) return;
+    const diag = s.diagnostics;
+    diag.attempts++;
+    let stage = "audio";
     const { ctx, node } = input;
     const turn_id = crypto.randomUUID();
     let dead = false,
@@ -62,6 +76,7 @@ export function useSer(
     }
     function fail() {
       if (dead) return;
+      diag.failures.push(pending ? "response" : stage);
       close();
       set("Analisis terputus");
     }
@@ -84,10 +99,13 @@ export function useSer(
         m._fvad_free(v);
         m._free(ptr);
       };
+      stage = "connect";
       const socket = (ws = new WebSocket("ws://127.0.0.1:8000/v1/ser"));
       socket.onclose = socket.onerror = fail;
       socket.onopen = () => {
         if (dead) return;
+        diag.connections++;
+        stage = "stream";
         clearTimeout(timer);
         set("Menunggu suara");
         try {
@@ -98,6 +116,7 @@ export function useSer(
           work.onprocessorerror = fail;
           work.port.onmessage = ({ data: { pcm, seq, end } }) => {
             if (dead || !s) return;
+            diag.windows++;
             const now = performance.now(),
               ready = Math.max(
                 2500,
@@ -119,6 +138,7 @@ export function useSer(
             ) {
               s.skipped++;
               streak = 0;
+              diag.lastReason = voiced < 20 ? "vad" : "backpressure";
               set(voiced < 20 ? "Menunggu suara" : "Analisis tertunda");
               return;
             }
@@ -136,6 +156,7 @@ export function useSer(
               }),
             );
             socket.send(pcm);
+            diag.sent++;
           };
           node.connect(work).connect(ctx.destination);
         } catch {
@@ -158,6 +179,7 @@ export function useSer(
           d.seq !== r.seq
         )
           return;
+        diag.replies++;
         pending = undefined;
         clearTimeout(timer);
         const p = d.probabilities;
@@ -169,6 +191,7 @@ export function useSer(
         ) {
           streak = 0;
           s.skipped++;
+          diag.lastReason = String(d.status).slice(0, 40);
           set("Sinyal belum bisa dinilai");
           return;
         }
@@ -179,6 +202,7 @@ export function useSer(
           if (applied - r.ready >= 1000) {
             streak = 0;
             s.skipped++;
+            diag.lastReason = "late";
             set("Hasil terlambat");
             return;
           }
@@ -222,7 +246,7 @@ export function useSer(
     },
     control: (
       <>
-        {(page === "mic" || on) && (
+        {(page === "mic" || active) && (
           <label>
             <input
               type="checkbox"
@@ -247,13 +271,67 @@ export function useSer(
   };
 }
 export function SerReport({ data }: { data?: Stats }) {
-  if (!data?.rows.length)
+  if (!data)
     return (
       <p>
-        Belum ada prediksi suara yang bisa digunakan. Jendela dilewati{" "}
-        {data?.skipped ?? 0}.
+        Log lokal tidak tersedia. Unduh JSON segera setelah latihan, sebelum
+        memuat ulang halaman.
       </p>
     );
+  const download = (
+    <button
+      type="button"
+      onClick={() => {
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(data, null, 2)], {
+            type: "application/json",
+          }),
+        );
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "oratio-ser.json";
+        document.body.append(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }}
+    >
+      Unduh log JSON tanpa audio
+    </button>
+  );
+  if (!data.rows.length) {
+    const d = data.diagnostics;
+    const reason = !d
+      ? "Data diagnostik tidak tersedia."
+      : !d.mic
+        ? "Mikrofon tidak aktif saat latihan."
+        : !d.attempts
+          ? "Analisis suara lokal belum diaktifkan. Centang opsi itu setelah mengaktifkan mikrofon."
+          : d.lastReason === "vad"
+            ? "Suara belum cukup jelas. Coba bicara lebih dekat ke mikrofon."
+            : d.lastReason === "late"
+              ? "Respons melewati batas satu detik."
+              : !d.connections
+                ? d.failures.includes("audio")
+                  ? "Pemrosesan audio di browser gagal dimulai."
+                  : "Sambungan belum terbentuk. Cek backend di port 8000 dan buka aplikasi lewat localhost:5173."
+                : !d.windows
+                  ? "Belum ada potongan audio lengkap. Coba bicara selama 10 detik tanpa jeda sesi."
+                  : !d.replies
+                    ? "Belum ada respons yang cocok dari backend."
+                    : "Lihat alasan penolakan di log JSON.";
+    return (
+      <>
+        <p>Belum ada prediksi. {reason}</p>
+        {d && (
+          <p>
+            {d.windows} jendela audio · {d.sent} dikirim · {d.replies} respons
+          </p>
+        )}
+        {download}
+      </>
+    );
+  }
   const rows = data.rows,
     ms = rows.map((x) => x.applied - x.ready).sort((a, b) => a - b);
   const p95 = ms[Math.ceil(ms.length * 0.95) - 1];
@@ -282,15 +360,7 @@ export function SerReport({ data }: { data?: Stats }) {
         {Math.round(p95)} ms dan dari awal jendela {Math.round(p95 + 2500)} ms.
         Prediksi model tidak menentukan kondisi emosimu atau kualitas jawaban.
       </p>
-      <a
-        download="oratio-ser.json"
-        href={
-          "data:application/json;charset=utf-8," +
-          encodeURIComponent(JSON.stringify(data))
-        }
-      >
-        Unduh log tanpa audio
-      </a>
+      {download}
     </>
   );
 }

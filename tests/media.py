@@ -2,7 +2,7 @@
 from playwright.sync_api import sync_playwright
 from reportlab.pdfgen.canvas import Canvas
 from io import BytesIO
-import os
+import os, json
 
 def pdf():
     data = BytesIO()
@@ -51,6 +51,11 @@ with sync_playwright() as pw:
         t.wait_for_function("window.track.enabled")
         click("Selesai menjawab","Lewati","Lewati")
         t.wait_for_function("window.track.readyState==='ended'")
+        with t.expect_download() as download:
+            click("Unduh log JSON tanpa audio")
+        log=json.loads(download.value.path().read_text())
+        assert log["rows"]==[] and log["diagnostics"]["attempts"]==0
+        assert log["diagnostics"]["mic"]
         print(w,"OK")
         t.close()
     t=browser.new_page()
