@@ -112,7 +112,7 @@ export function useManuscript(adaptive = false) {
       </label>
       <p>
         PDF teks hingga 32 MB dan 300 halaman. Oratio mencari bagian relevan di
-        perangkat ini. Kutipan hanya tersedia selama sesi lokal.
+        perangkat ini. Kutipan dapat dikirim jika kamu memilih Kimi Cloud.
       </p>
       {pdf.file && (
         <>

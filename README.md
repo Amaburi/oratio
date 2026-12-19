@@ -75,3 +75,23 @@ jalankan `ollama pull qwen2.5:3b`. Jika offline, buka Ollama di Mac.
 Untuk meninjau hasil filter pada jawaban 4–8 saja, jalankan
 `node scripts/replay-ser.mjs "oratio-ser (1).json" 4 8`. Ringkasan terakhir memisahkan
 skor di bawah ambang dari skor yang masih perlu konfirmasi.
+
+### 0.9.1.2 · Pertanyaan berbasis materi
+Perbarui backend dan frontend bersama untuk mengaktifkan protokol ini. Unggah PPTX
+atau PDF presentasi berisi teks. Saat presentasi, aplikasi memilih hingga delapan
+potongan sumber dari slide berbeda bila memungkinkan. Model merancang pertanyaan
+untuk isu penting. Bank sementara berada di memori halaman selama sesi.
+Setelah jawaban, model memilih pendalaman, topik berikutnya atau penutupan.
+Jika gagal, pertanyaan tersimpan digunakan lebih dulu, lalu aturan lokal.
+
+Di cek mikrofon, Qwen lokal adalah bawaan. Pilihan Kimi Cloud berlaku satu sesi
+dengan materi yang terbaca. Jika diaktifkan, Ollama meneruskan judul, cuplikan
+slide, konteks naskah, pertanyaan dan teks jawaban ke cloud. Periksa izin materi,
+akses akun dan kuota sebelum memilihnya. Audio mikrofon tetap lokal.
+Daftar model tidak menjamin layanan cloud dapat diakses. Mode contoh tanpa
+materi yang terbaca tetap memakai alur lokal sebelumnya.
+
+Di JSON lokal lihat ollama[].stage (plan atau route), model, input_chars, bank_size,
+rejections, elapsed_ms dan used. Nilai bank_fallback berarti model sudah menyiapkan
+pertanyaan saat presentasi tetapi keputusan langsung gagal. rule_fallback berarti
+pertanyaan berasal dari aturan lokal. elapsed_ms tidak mencakup transkripsi dan audio.

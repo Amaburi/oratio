@@ -1,4 +1,10 @@
 export type Trace = {
+  model?: string;
+  stage?: string;
+  rejections?: string[];
+  bank_size?: number;
+  input_chars?: number;
+  used?: string;
   endpoint: "ollama" | "examine" | "follow-up";
   turn: number;
   result: string;
@@ -12,9 +18,11 @@ export type Trace = {
   upstream_status?: number;
 };
 const messages: Record<string, string> = {
-  ollama_timeout: "Qwen melewati batas waktu",
+  model_auth: "Periksa login dan akses model di Ollama",
+  model_limit: "Batas permintaan model tercapai",
+  ollama_timeout: "Model melewati batas waktu",
   client_timeout: "Waktu tunggu aplikasi habis",
-  model_missing: "Model qwen2.5:3b belum tersedia",
+  model_missing: "Model yang dipilih belum tersedia",
   ollama_offline: "Ollama tidak terhubung",
   ollama_transport: "Koneksi ke Ollama terganggu",
   ollama_http: "Ollama menolak permintaan",
@@ -36,6 +44,7 @@ export async function callLocal(
   turn: number,
   log: Trace[],
   init: RequestInit,
+  cloud = false,
 ) {
   const start = performance.now();
   const event: Trace = {
@@ -45,16 +54,32 @@ export async function callLocal(
     elapsed_ms: 0,
   };
   try {
-    const res = await fetch("http://127.0.0.1:8000/v1/" + endpoint, {
-      ...init,
-      cache: "no-store",
-      redirect: "error",
-    });
+    const res = await fetch(
+      "http://127.0.0.1:8000/v1/" +
+        endpoint +
+        (cloud && endpoint === "ollama" ? "?cloud=true" : ""),
+      {
+        ...init,
+        cache: "no-store",
+        redirect: "error",
+      },
+    );
     event.http = res.status;
     event.result = "invalid_response";
     const data = await res.json().catch(() => null);
+    if (["qwen2.5:3b", "kimi-k2.6:cloud"].includes(data?.model))
+      event.model = data.model;
+    if (["plan", "route"].includes(data?.stage)) event.stage = data.stage;
+    if (Array.isArray(data?.rejections))
+      event.rejections = data.rejections
+        .filter(
+          (k: unknown) => typeof k === "string" && /^[a-z_]{2,40}$/.test(k),
+        )
+        .slice(0, 10);
     if (data)
       for (const k of [
+        "input_chars",
+        "bank_size",
         "llm_ms",
         "load_ms",
         "prompt_eval_ms",

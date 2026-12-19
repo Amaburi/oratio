@@ -1,6 +1,6 @@
 import { callLocal, describe, type Trace } from "../session/ollama";
 import { useSlides } from "./useSlides";
-import { decide } from "../session/exam";
+import { decide, type Card } from "../session/exam";
 import type { Turn } from "../session/slides";
 import type { Prompt } from "../session/manuscript";
 import { useDialogue } from "./useDialogue";
@@ -72,9 +72,12 @@ export const OratioLatihanLengkap = ({
   const [plan, freeze] = useState(standard);
   const audio = useInput(p, live);
   const ser = useSer(audio.input, p, q, hint);
+  const prepared = React.useRef<Card[]>([]);
+  const [cloud, setCloud] = useState(false);
   const [check, setCheck] = useState("");
   const trace = React.useRef<Trace[]>([]);
   useEffect(() => {
+    if (p === "siap") setCloud(false);
     if (p !== "mic") return;
     setCheck("Memeriksa Ollama…");
     const log: Trace[] = [];
@@ -85,20 +88,24 @@ export const OratioLatihanLengkap = ({
       () => c.abort(new DOMException("timeout", "TimeoutError")),
       3500,
     );
-    callLocal("ollama", 0, log, { signal: c.signal }).then(({ event }) => {
-      clearTimeout(timer);
-      if (live)
-        setCheck(
-          event.result === "ready"
-            ? "Ollama terhubung · qwen2.5:3b terpasang"
-            : describe(event.result) + ". Latihan tetap bisa dilanjutkan.",
-        );
-    });
+    callLocal("ollama", 0, log, { signal: c.signal }, cloud).then(
+      ({ event }) => {
+        clearTimeout(timer);
+        if (live)
+          setCheck(
+            event.result === "ready"
+              ? cloud
+                ? "Ollama terhubung · Kimi Cloud terdaftar"
+                : "Ollama terhubung · qwen2.5:3b terpasang"
+              : describe(event.result) + ". Latihan tetap bisa dilanjutkan.",
+          );
+      },
+    );
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [p]);
+  }, [p, cloud]);
   const dialogue = useDialogue(
     p,
     audio.input,
@@ -147,7 +154,7 @@ export const OratioLatihanLengkap = ({
     const controller = new AbortController();
     const timer = window.setTimeout(
       () => controller.abort(new DOMException("timeout", "TimeoutError")),
-      turns.length ? 18000 : 46000,
+      turns.length ? 6000 : 46000,
     );
     request.current = decide(
       pdf.bank,
@@ -157,6 +164,8 @@ export const OratioLatihanLengkap = ({
       plan.at(-1),
       controller.signal,
       trace.current,
+      prepared.current,
+      cloud,
     ).finally(() => clearTimeout(timer));
     return () => {
       clearTimeout(timer);
@@ -273,6 +282,7 @@ export const OratioLatihanLengkap = ({
     hold(null);
     why("");
     freeze(adaptive ? [] : thesis.plan);
+    prepared.current = [];
     ser.reset();
     if (ser.stats.current) ser.stats.current.ollama = trace.current;
     Seen([]);
@@ -613,6 +623,23 @@ export const OratioLatihanLengkap = ({
           {back("siap")}
           <small>Persiapan · 02 / 02</small>
           <h1>Cek mikrofon</h1>
+          {adaptive && (
+            <label>
+              <input
+                type="checkbox"
+                checked={cloud}
+                onChange={(e) => setCloud(e.target.checked)}
+              />{" "}
+              Gunakan Kimi Cloud untuk sesi ini
+            </label>
+          )}
+          {adaptive && (
+            <p>
+              Jika diaktifkan, Ollama mengirim judul, cuplikan slide dan naskah,
+              pertanyaan serta teks jawaban ke Kimi Cloud. Kuota akun berlaku.
+              Audio tetap di perangkat.
+            </p>
+          )}
           <p role="status">{check}</p>
           <p>
             Saat mikrofon aktif, jawaban utama hingga dua menit diproses oleh
@@ -961,7 +988,7 @@ export const OratioLatihanLengkap = ({
               {rep.plan?.some((x) => x.slide) && (
                 <p>
                   Pertanyaan yang tersimpan bisa memuat frasa dari slide.
-                  Kutipan sumber dan transkrip penuh tetap lokal.
+                  Kutipan sumber dan transkrip tidak disimpan ke riwayat akun.
                 </p>
               )}
               <button

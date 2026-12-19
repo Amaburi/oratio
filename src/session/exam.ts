@@ -2,6 +2,7 @@ import { callLocal, describe, type Trace } from "./ollama";
 import { backup, retrieve, type Source, type Turn, words } from "./slides";
 import type { Prompt, Passage } from "./manuscript";
 
+export type Card = { source: number; question: string };
 export async function decide(
   bank: Source[],
   pool: Passage[],
@@ -10,6 +11,8 @@ export async function decide(
   last: Prompt | undefined,
   signal: AbortSignal,
   log: Trace[],
+  prepared: Card[],
+  cloud: boolean,
 ) {
   const turn = history.at(-1);
   const current = bank.find((s) => s.id === turn?.source);
@@ -21,7 +24,22 @@ export async function decide(
         "Sesi tanya jawab selesai. Semua topik yang tersedia sudah dibahas.",
     };
   const query = [turn?.answer, current?.text, title].filter(Boolean).join(" ");
-  const candidates = retrieve(unused, query, (s) => s.text, 5);
+  const ranked = retrieve(unused, query, (s) => s.text, unused.length);
+  const available = prepared.filter(
+    (c) =>
+      unused.some((s) => s.id === c.source) &&
+      !history.some((t) => t.question === c.question),
+  );
+  const ready = available.map((c) => unused.find((s) => s.id === c.source)!);
+  const distinct = ranked.filter(
+    (s, i) => ranked.findIndex((t) => t.slide === s.slide) === i,
+  );
+  const candidates = Array.from(
+    new Set([...ready, ...distinct, ...ranked]),
+  ).slice(0, turn ? 4 : 8);
+  const cards = available.filter((c) =>
+    candidates.some((s) => s.id === c.source),
+  );
   const terms = words(query + " " + (candidates[0]?.text ?? ""));
   const manuscript = retrieve(
     pool,
@@ -34,21 +52,25 @@ export async function decide(
     .join("\n")
     .slice(0, 850);
   const input = {
+    adaptive: true,
+    cloud,
+    prepared: cards,
     title: title.slice(0, 300),
     candidates,
     current: current ?? null,
     history: history
       .slice(-5)
       .map((t) => (t === turn ? t : { ...t, answer: t.answer.slice(0, 180) })),
-    manuscript,
+    manuscript: turn ? "" : manuscript,
     probe_allowed,
     more: unused.length > candidates.length,
     overview: unused
       .filter((s) => !candidates.includes(s))
       .map((s) => s.slide + " " + s.text.slice(0, 65))
       .join("\n")
-      .slice(0, 1800),
+      .slice(0, turn ? 220 : 450),
   };
+  let trace: Trace | undefined;
   let reason = "Backend lokal tidak terhubung";
   try {
     const { data: d, event } = await callLocal(
@@ -62,10 +84,12 @@ export async function decide(
         signal,
       },
     );
+    trace = event;
     if (event.result !== "ok") {
       reason = describe(event.result);
       throw Error();
     }
+    if (d.action === "finish" && turn) event.used = "finish";
     if (d.action === "finish" && turn)
       return { reason: "Pak Arif telah menyelesaikan sesi tanya jawab." };
     const probe = d.action === "probe" && probe_allowed;
@@ -86,6 +110,28 @@ export async function decide(
       event.result = "client_validation";
       throw Error();
     }
+    if (!turn && !signal.aborted && Array.isArray(d.bank)) {
+      for (const c of d.bank.slice(0, 7)) {
+        if (
+          c &&
+          candidates.some((s) => s.id === c.source) &&
+          c.source !== source.id &&
+          typeof c.question === "string" &&
+          c.question.length <= 165 &&
+          c.question.endsWith("?") &&
+          c.question !== d.question &&
+          !prepared.some(
+            (v) => v.source === c.source || v.question === c.question,
+          )
+        )
+          prepared.push({ source: c.source, question: c.question });
+      }
+    }
+    event.used = probe
+      ? "probe"
+      : cards.some((c) => c.question === d.question)
+        ? "bank"
+        : "generated";
     const prompt: Prompt = {
       question: d.question,
       quote: source.text,
@@ -98,12 +144,31 @@ export async function decide(
       slide: {
         id: source.id,
         depth: probe ? (last?.slide?.depth ?? 0) + 1 : 0,
-        mode: "Ollama",
+        mode: cloud ? "Kimi Cloud" : "Qwen lokal",
         ms: d.llm_ms,
       },
     };
     return { prompt };
   } catch {
+    if (cards.length) {
+      const chosen = cards[0],
+        src = candidates.find((s) => s.id === chosen.source)!;
+      if (trace) trace.used = "bank_fallback";
+      const prompt: Prompt = {
+        question: chosen.question,
+        quote: src.text,
+        page: src.slide,
+        topic: "Presentasi",
+        tip: "Jelaskan keputusan dan bukti yang mendukungnya.",
+        slide: {
+          id: src.id,
+          depth: 0,
+          mode: cloud ? "Kimi Cloud" : "Qwen lokal",
+          reason: "Bank pertanyaan · " + reason,
+        },
+      };
+      return { prompt };
+    }
     const asked = history.map((h) => h.question);
     const probe =
       probe_allowed &&
@@ -115,6 +180,7 @@ export async function decide(
       ...unused.filter((s) => !candidates.includes(s)),
     ];
     const source = choices.find((s) => backup(s, asked));
+    if (!source && trace) trace.used = "end_fallback";
     if (!source)
       return {
         reason:
@@ -122,6 +188,7 @@ export async function decide(
           reason +
           ".",
       };
+    if (trace) trace.used = "rule_fallback";
     const depth = source === current ? (last?.slide?.depth ?? 0) + 1 : 0;
     const prompt: Prompt = {
       question: backup(source, asked),

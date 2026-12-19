@@ -24,7 +24,7 @@ def pdf():
 
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path=os.getenv("CHROME_PATH"),args=["--no-sandbox"])
-    for mode in ['pptx','pdf','speech']:
+    for mode in ['pptx','pdf','speech','cloud']:
         t=b.new_page()
         errors=[]
         t.on("pageerror",lambda e:errors.append(str(e)))
@@ -38,10 +38,17 @@ with sync_playwright() as pw:
         def respond(r):
             data=r.request.post_data_json
             calls.append(data)
+            assert data["adaptive"] and data["cloud"]==(mode=="cloud")
             if len(calls)>1:
                 assert t.locator(".pilih .examiner-room").count()==1
                 assert t.locator(".pilih main.short").count()==0
-            if mode=='pdf':
+            if mode=='cloud':
+                if len(calls)==1:
+                    r.fulfill(json=dict(action="ask",source=1,question="Jika data terbatas, apa risiko HuBERT?",bank=[dict(source=2,question="Jika derau meningkat, bagaimana Anda mengukur dampaknya?")],stage="plan",bank_size=2))
+                else:
+                    assert data["prepared"][0]["source"]==2
+                    r.fulfill(status=504,json=dict(detail="ollama_timeout",stage="route"))
+            elif mode=='pdf':
                 r.fulfill(status=503,json={})
             elif mode=="speech" and len(calls)==2:
                 assert data["history"][0]["answer"].startswith("Saya memilih HuBERT")
@@ -52,7 +59,7 @@ with sync_playwright() as pw:
             else:
                 r.fulfill(json=dict(action="finish",source=0,question="",evidence="",llm_ms=111))
         t.route("**/v1/examine",respond)
-        t.route("**/v1/ollama",lambda r:r.fulfill(json={"available":True}))
+        t.route("**/v1/ollama*",lambda r:r.fulfill(json={"available":True}))
         t.goto("http://localhost:4173")
         def click(*names):
             for name in names: t.get_by_text(name,exact=True).first.click()
@@ -61,18 +68,24 @@ with sync_playwright() as pw:
         t.get_by_text("Materi terbaca",exact=False).wait_for()
         click("Periksa mikrofon")
         t.get_by_text("Ollama terhubung",exact=False).wait_for()
+        assert not t.get_by_label("Gunakan Kimi Cloud untuk sesi ini").is_checked()
+        if mode=="cloud":
+            t.get_by_label("Gunakan Kimi Cloud untuk sesi ini").check()
+            t.get_by_text("Kimi Cloud terdaftar",exact=False).wait_for()
         if mode=="speech":
             click("Aktifkan mikrofon")
             t.get_by_text("Sinyal terdeteksi").wait_for()
             click("Mulai presentasi")
         else:click("Lanjut tanpa mikrofon")
         click("Tanya jawab")
-        expected={"speech":2,"pptx":1,"pdf":4}[mode]
+        expected={"cloud":2,"speech":2,"pptx":1,"pdf":4}[mode]
         for i in range(expected):
             t.get_by_text("Lewati",exact=True).first.wait_for()
             assert not t.locator(".evidence").evaluate("e=>e.open")
             assert t.evaluate("()=>{const face=document.querySelector('.examiner-room'); window.firstFace ??= face; return face !== null && face===window.firstFace}")
             t.locator(".evidence").wait_for()
+            if mode=="cloud" and i==1:
+                assert "derau meningkat" in t.locator("h1").inner_text()
             if mode=="pptx":
                 assert "HuBERT" in t.locator("h1").inner_text()
                 assert "HuBERT" in calls[0]["candidates"][0]["text"]
@@ -84,14 +97,22 @@ with sync_playwright() as pw:
             else:click("Lewati")
         click("Mulai menyimpulkan","Selesai menyimpulkan","Lewati audio","Lihat laporan")
         assert t.locator(".evidence").count()==expected
-        assert len(calls)=={"speech":3,"pptx":2,"pdf":4}[mode]
+        assert len(calls)=={"cloud":2,"speech":3,"pptx":2,"pdf":4}[mode]
         with t.expect_download() as export:
             click("Unduh log JSON tanpa audio")
         import json
         events=json.loads(export.value.path().read_text())["ollama"]
         assert events[0]["result"]=="ready"
         assert len(events)==len(calls)+1
-        assert events[-1]["result"]==("ollama_unavailable" if mode=="pdf" else "ok")
+        if mode=="cloud":
+            assert events[-1]["used"]=="bank_fallback"
+            assert events[-1]["result"]=="ollama_timeout"
+            click("Latihan lagi")
+            t.get_by_label("PDF presentasi",exact=False).set_input_files(dict(name='second.pptx',mimeType='application/octet-stream',buffer=pptx()))
+            t.get_by_text("Materi terbaca",exact=False).wait_for()
+            click("Periksa mikrofon")
+            assert not t.get_by_label("Gunakan Kimi Cloud untuk sesi ini").is_checked()
+        else: assert events[-1]["result"]==("ollama_unavailable" if mode=="pdf" else "ok")
         assert "Saya memilih" not in json.dumps(events)
         assert not errors,errors
         print(mode,expected,"questions OK")
