@@ -1,3 +1,4 @@
+import { qs } from "../session/report";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export function useExaminerVoice(
@@ -24,20 +25,53 @@ export function useExaminerVoice(
     voices.find((v) => /ardi|andika/i.test(v.name)) ??
     voices.find((v) => v.localService) ??
     voices[0];
+  const clip = useRef<HTMLAudioElement | null>(null);
+  const timer = useRef<number>(0);
+  const [local, setLocal] = useState(false);
   function stop() {
+    clearTimeout(timer.current);
+    const audio = clip.current;
+    clip.current = null;
+    audio?.pause();
     if (current.current) {
       current.current = null;
       synth?.cancel();
     }
     show(false);
   }
+  function playLocal() {
+    stop();
+    warn("");
+    const index = page === "tanya" ? qs.indexOf(question) + 1 : 0;
+    if (page === "tanya" && !index) {
+      warn("Audio belum tersedia untuk pertanyaan ini.");
+      return;
+    }
+    const audio = new Audio("/voice/" + index + ".mp3");
+    clip.current = audio;
+    audio.onplaying = () => {
+      if (clip.current === audio) show(true);
+    };
+    audio.onended = () => {
+      if (clip.current === audio) stop();
+    };
+    void audio.play().catch(() => {
+      if (clip.current === audio) {
+        stop();
+        warn(
+          "Audio belum bisa diputar. Tekan Putar audio lokal dan cek volume tab.",
+        );
+      }
+    });
+  }
   function speak(text: string) {
     stop();
     warn("");
-    if (!synth || !window.SpeechSynthesisUtterance) {
-      warn("Pembaca suara tidak tersedia di browser ini.");
+    if (local || !voice || !synth || !window.SpeechSynthesisUtterance) {
+      playLocal();
       return;
     }
+    if (synth.paused) synth.resume();
     const line = new SpeechSynthesisUtterance(text);
     current.current = line;
     line.lang = "id-ID";
@@ -45,7 +79,10 @@ export function useExaminerVoice(
     line.rate = 0.9;
     line.pitch = 0.86;
     line.onstart = () => {
-      if (current.current === line) show(true);
+      if (current.current === line) {
+        clearTimeout(timer.current);
+        show(true);
+      }
     };
     line.onend = () => {
       if (current.current === line) {
@@ -53,19 +90,20 @@ export function useExaminerVoice(
         show(false);
       }
     };
-    line.onerror = () => {
-      if (current.current === line) {
-        current.current = null;
-        show(false);
-        warn("Suara gagal diputar. Coba lagi atau baca teks di layar.");
-      }
+    const fallback = () => {
+      if (current.current === line) playLocal();
     };
+    line.onerror = fallback;
+    timer.current = window.setTimeout(fallback, 3000);
     try {
       synth.speak(line);
     } catch {
-      stop();
-      warn("Suara tidak tersedia.");
+      fallback();
     }
+  }
+  function useLocal() {
+    setLocal(true);
+    playLocal();
   }
   // Cancel synchronously before the microphone effect enables the student track.
   useLayoutEffect(() => {
@@ -75,5 +113,18 @@ export function useExaminerVoice(
   useEffect(() => {
     if (page === "tanya" && enabled) speak("Saudara, " + question);
   }, [page, question, enabled]);
-  return { voices, voice, select, speaking, error, speak, stop };
+  return {
+    voices,
+    voice,
+    local,
+    useLocal,
+    select: (id: string) => {
+      setLocal(id === "local");
+      select(id);
+    },
+    speaking,
+    error,
+    speak,
+    stop,
+  };
 }

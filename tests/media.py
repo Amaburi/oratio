@@ -76,3 +76,17 @@ with sync_playwright() as pw:
     t.get_by_text("Izin ditolak",exact=False).wait_for(timeout=5000)
     click("Lanjut tanpa mikrofon","Tanya jawab")
     print("denial OK")
+    t=browser.new_page()
+    t.set_default_timeout(5000)
+    t.add_init_script("""
+    Object.defineProperty(window,"speechSynthesis",{value:undefined});
+    window.Audio=class extends Audio {constructor(url){super(url);window.clip=this}};
+    """)
+    t.goto("http://localhost:4173")
+    click("Coba sebagai tamu","Siapkan latihan","Bacakan pertanyaan Pak Arif","Putar audio lokal")
+    t.wait_for_function("clip.currentTime>0.1 && !clip.paused")
+    click("Periksa mikrofon","Lanjut tanpa mikrofon","Tanya jawab")
+    t.wait_for_function("clip.src.endsWith('/1.mp3') && clip.currentTime>0.1")
+    click("Mulai menjawab")
+    t.wait_for_function("clip.paused")
+    print("Local MP3 fallback OK")

@@ -380,9 +380,10 @@ export const OratioLatihanLengkap = ({
                 <label>
                   Suara bahasa Indonesia
                   <select
-                    value={examiner.voice?.voiceURI}
+                    value={examiner.local ? "local" : examiner.voice?.voiceURI}
                     onChange={(e) => examiner.select(e.target.value)}
                   >
+                    <option value="local">Audio lokal Oratio</option>
                     {examiner.voices.map((v) => (
                       <option key={v.voiceURI} value={v.voiceURI}>
                         {v.name}
@@ -392,10 +393,7 @@ export const OratioLatihanLengkap = ({
                   </select>
                 </label>
               ) : (
-                <p>
-                  Browser akan mencoba suara Indonesia bawaan. Jika belum
-                  tersedia, pertanyaan tetap tampil sebagai teks.
-                </p>
+                <p>Contoh dan pertanyaan menggunakan audio lokal Oratio.</p>
               )}
               <button
                 onClick={() =>
@@ -408,6 +406,7 @@ export const OratioLatihanLengkap = ({
               >
                 {examiner.speaking ? "Hentikan contoh" : "Dengarkan contoh"}
               </button>
+              <button onClick={examiner.useLocal}>Putar audio lokal</button>
               <p role="status">{examiner.error}</p>
             </div>
           )}
@@ -522,6 +521,7 @@ export const OratioLatihanLengkap = ({
                     <Volume2 />
                     {examiner.speaking ? "Hentikan suara" : "Ulangi"}
                   </button>
+                  <button onClick={examiner.useLocal}>Putar audio lokal</button>
                 </nav>
               ) : (
                 <>
