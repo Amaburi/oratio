@@ -1,3 +1,4 @@
+import { useDialogue } from "./useDialogue";
 import { standard, useManuscript, Evidence } from "./Manuscript";
 import { ExaminerRoom } from "./ExaminerRoom";
 import { useExaminerVoice } from "./useExaminerVoice";
@@ -60,6 +61,8 @@ export const OratioLatihanLengkap = ({
   const thesis = useManuscript();
   const [plan, freeze] = useState(standard);
   const audio = useInput(p, live);
+  const dialogue = useDialogue(p, audio.input, q);
+  const question = dialogue.follow?.question ?? plan[q].question;
   const ser = useSer(audio.input, p, q, hint);
   useEffect(() => {
     if (!live && !["siap", "mic"].includes(p)) {
@@ -88,7 +91,7 @@ export const OratioLatihanLengkap = ({
   );
   const dark = live || p === "awal";
   useEffect(() => setNotice(""), [p, idx]);
-  const examiner = useExaminerVoice(p, plan[q].question, sound);
+  const examiner = useExaminerVoice(p, question, sound);
   useEffect(() => {
     if (!["slide", "jawab"].includes(p)) return;
     let id = setInterval(() => dispatch({ type: "tick" }), 1000);
@@ -98,6 +101,7 @@ export const OratioLatihanLengkap = ({
     if (p === "slide" && time >= mins * 60) go("tanya");
   }, [time, p]);
   const begin = () => {
+    dialogue.reset();
     freeze(thesis.plan);
     ser.reset();
     Seen([]);
@@ -115,11 +119,12 @@ export const OratioLatihanLengkap = ({
       Seen((a) => (a.includes(q) ? a : [...a, q]));
     }
   }, [p, q]);
-  const save = (a: number[]) => {
+  const save = (a: number[], followups = dialogue.history) => {
     B([
       {
         id: crypto.randomUUID(),
         plan,
+        followups,
         ser: ser.stats.current ?? undefined,
         title,
         time,
@@ -136,11 +141,14 @@ export const OratioLatihanLengkap = ({
     go("laporan");
   };
   const next = (v: number) => {
-    let a = [...answers, v];
+    const total =
+      dialogue.duration === null ? v : dialogue.duration + Math.max(0, v);
+    const followups = dialogue.finish(v);
+    let a = [...answers, total];
 
-    if (q === 2) save(a);
+    if (q === 2) save(a, followups);
     else {
-      dispatch({ type: "advance", duration: v });
+      dispatch({ type: "advance", duration: total });
       go("tanya");
     }
   };
@@ -378,6 +386,23 @@ export const OratioLatihanLengkap = ({
           )}
           {thesis.ui}
           <label>
+            <input
+              type="checkbox"
+              checked={dialogue.enabled}
+              onChange={(e) => dialogue.enable(e.target.checked)}
+            />{" "}
+            Tanya jawab dinamis · lokal
+          </label>
+          {dialogue.enabled && (
+            <p>
+              Setelah setiap jawaban utama, maksimal dua menit audio dikirim ke
+              Whisper di komputer ini. Periksa atau ketik transkrip sebelum
+              mengirimnya bersama judul, pertanyaan dan kutipan ke Ollama lokal.
+              Satu pertanyaan lanjutan per jawaban. Transkrip tidak masuk
+              laporan. Pertanyaan lanjutan hanya tersedia di sesi lokal.
+            </p>
+          )}
+          <label>
             <input type="checkbox" checked={hint} onChange={() => H(!hint)} />{" "}
             Aktifkan bantuan humor
           </label>
@@ -500,6 +525,39 @@ export const OratioLatihanLengkap = ({
             {btn("Tanya jawab", () => go("tanya"))}
           </nav>
         </main>
+      ) : p === "review" ? (
+        <main className="short">
+          <small>Jawaban {q + 1} dari 3 · Mikrofon dibisukan</small>
+          <h1>Periksa jawaban</h1>
+          <p>{plan[q].question}</p>
+          <label>
+            Transkrip jawaban
+            <textarea
+              rows={6}
+              disabled={dialogue.busy}
+              maxLength={3000}
+              value={dialogue.text}
+              onChange={(e) => dialogue.edit(e.target.value)}
+              placeholder="Ketik atau koreksi jawaban di sini"
+            />
+          </label>
+          <p role="status">
+            {dialogue.status ||
+              "Minimal 12 karakter. Hapus informasi pribadi sebelum melanjutkan."}
+          </p>
+          <nav>
+            <button
+              className="primary"
+              disabled={dialogue.busy || dialogue.text.trim().length < 12}
+              onClick={() => dialogue.ask(title, plan[q], () => go("tanya"))}
+            >
+              Ajukan pertanyaan lanjutan
+            </button>
+            <button onClick={() => next(0)}>
+              Lanjut tanpa pertanyaan lanjutan
+            </button>
+          </nav>
+        </main>
       ) : p === "tanya" || p === "jawab" ? (
         <>
           <main className="portrait">
@@ -509,10 +567,14 @@ export const OratioLatihanLengkap = ({
             />
             <div>
               <small>
-                Pertanyaan 0{q + 1} / 03 · Pak Arif
+                {dialogue.follow ? "Pendalaman" : "Pertanyaan"} 0{q + 1} / 03 ·
+                Pak Arif
                 {examiner.speaking ? " sedang berbicara" : ""}
               </small>
-              <h1>{plan[q].question}</h1>
+              <h1>{question}</h1>
+              {dialogue.follow && (
+                <p>Merujuk jawabanmu “{dialogue.follow.anchor}”</p>
+              )}
               <Evidence item={plan[q]} key={q} />
               {examiner.error && <p role="status">{examiner.error}</p>}
               {p === "tanya" ? (
@@ -526,13 +588,13 @@ export const OratioLatihanLengkap = ({
                     onClick={() =>
                       examiner.speaking
                         ? examiner.stop()
-                        : examiner.speak(plan[q].question)
+                        : examiner.speak(question)
                     }
                   >
                     <Volume2 />
                     {examiner.speaking ? "Hentikan suara" : "Ulangi"}
                   </button>
-                  {!plan[q].page && (
+                  {!dialogue.follow && !plan[q].page && (
                     <button onClick={examiner.useLocal}>
                       Putar audio lokal
                     </button>
@@ -541,8 +603,19 @@ export const OratioLatihanLengkap = ({
               ) : (
                 <>
                   {control}
-                  <p>Latihan lisan · {clock(time - start)} · Tanpa rekaman</p>
-                  {btn("Selesai menjawab", () => next(time - start))}
+                  <p>
+                    Latihan lisan · {clock(time - start)} ·{" "}
+                    {dialogue.enabled && !dialogue.follow
+                      ? "Transkripsi lokal"
+                      : "Tanpa rekaman"}
+                  </p>
+                  {dialogue.status && <p role="status">{dialogue.status}</p>}
+                  {btn("Selesai menjawab", () => {
+                    if (dialogue.enabled && !dialogue.follow) {
+                      dialogue.review(time - start);
+                      go("review");
+                    } else next(time - start);
+                  })}
                 </>
               )}
             </div>
@@ -586,7 +659,13 @@ export const OratioLatihanLengkap = ({
           ) : (
             <>
               <p>Jawaban yang belum selesai akan ditandai belum tuntas.</p>
-              {btn("Ya, lihat laporan", () => save(answers))}
+              {btn("Ya, lihat laporan", () =>
+                save(
+                  dialogue.duration === null
+                    ? answers
+                    : [...answers, dialogue.duration],
+                ),
+              )}
               <button onClick={() => go("jeda")}>Batal</button>
             </>
           )}
@@ -617,6 +696,24 @@ export const OratioLatihanLengkap = ({
                 {rep.n.includes(i) && "Petunjuk dibuka saat latihan."}
               </p>
               <Evidence item={item} />
+              {rep.followups?.[i] && (
+                <section>
+                  <h3>Pendalaman</h3>
+                  <p>{rep.followups[i].question}</p>
+                  <p>
+                    {rep.followups[i].duration == null
+                      ? "Belum selesai"
+                      : rep.followups[i].duration === -1
+                        ? "Dilewati"
+                        : clock(rep.followups[i].duration!)}{" "}
+                    · Whisper{" "}
+                    {rep.followups[i].stt_ms == null
+                      ? "manual"
+                      : rep.followups[i].stt_ms + " ms"}{" "}
+                    · Ollama {rep.followups[i].llm_ms} ms
+                  </p>
+                </section>
+              )}
               <label>
                 Catatan pribadi
                 <textarea

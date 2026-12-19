@@ -13,7 +13,15 @@ export function reduceSession(s: typeof fresh, a: Action) {
         : { ...s, q: s.q + 1, answers: [...s.answers, a.duration] };
   }
 }
-export const livePages = ["slide", "tanya", "jawab", "jeda", "akhiri", "bantu"];
+export const livePages = [
+  "slide",
+  "review",
+  "tanya",
+  "jawab",
+  "jeda",
+  "akhiri",
+  "bantu",
+];
 export function route(hash: string) {
   const name = hash.slice(1);
   return ["masuk", "daftar", "riwayat", "beranda", "siap", "mic"].includes(name)

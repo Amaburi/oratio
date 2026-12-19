@@ -14,7 +14,7 @@ export async function reports(owner: string): Promise<Session[]> {
   return data.map((row) => ({ ...row.report, id: row.id }));
 }
 export async function persist(owner: string, report: Session) {
-  const { ser: _localOnly, plan, ...rest } = report;
+  const { ser: _localOnly, followups: _private, plan, ...rest } = report;
   const summary = {
     ...rest,
     plan: plan?.map(({ quote, ...fields }) => fields),
