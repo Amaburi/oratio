@@ -32,6 +32,17 @@ export function clarify(source: Source, history: Turn[]) {
   return question;
 }
 
+export function deckOverview(bank: Source[]) {
+  const pages = [...new Map(bank.map(s => [s.slide, s])).values()];
+  if (!pages.length) return "";
+  const count = Math.min(48, pages.length);
+  const width = Math.floor(1800 / count) - 6;
+  return Array.from({ length: count }, (_, i) => {
+    const page = pages[Math.round(i * (pages.length - 1) / Math.max(1, count - 1))];
+    return page.slide + " " + page.text.slice(0, width);
+  }).join("\n");
+}
+
 export async function decide(
   bank: Source[],
   pool: Passage[],
@@ -93,11 +104,7 @@ export async function decide(
     manuscript: turn ? "" : manuscript,
     probe_allowed,
     more: unused.length > candidates.length,
-    overview: unused
-      .filter((s) => !candidates.includes(s))
-      .map((s) => s.slide + " " + s.text.slice(0, 65))
-      .join("\n")
-      .slice(0, turn ? 220 : 450),
+    overview: cloud ? unused.map(s => s.slide + " " + s.text.slice(0, 65)).join("\n").slice(0, turn ? 220 : 450) : deckOverview(bank),
   };
   let trace: Trace | undefined;
   let reason = "Backend lokal tidak terhubung";

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 registerHooks({resolve(specifier,context,nextResolve){
   return nextResolve(['./slides','./ollama'].includes(specifier)?specifier+'.ts':specifier,context);
 }});
-const {decide,clarify}=await import('../src/session/exam.ts');
+const {decide,clarify,deckOverview}=await import('../src/session/exam.ts');
 const source={id:1,slide:5,text:'Penomoran dokumen otomatis'};
 const turn={source:1,question:'Apa yang mencegah nomor ganda?',answer:'Pasti otomatis.'};
 test('ignore silence, specific claims and second probes',()=>{
@@ -22,3 +22,9 @@ for (const [answer,expected] of [[turn.answer,'rule_probe'],['Kami memakai indek
     assert.equal(prompt.slide.depth,expected==='rule_probe'?1:0);
   });
 }
+test('bounded deck includes beginning and end',()=>{
+  const overview=deckOverview(Array.from({length:100},(_,i)=>({id:i+1,slide:i+1,text:'Materi '.repeat(80)})));
+  assert.ok(overview.length<=1800);
+  assert.match(overview,/^1 Materi/);
+  assert.match(overview,/\n100 Materi/);
+});
