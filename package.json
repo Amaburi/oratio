@@ -1,6 +1,6 @@
 {
   "name": "oratio",
-  "version": "0.9.1+hotfix.2",
+  "version": "0.9.1+hotfix.4",
   "private": true,
   "type": "module",
   "scripts": {

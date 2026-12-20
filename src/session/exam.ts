@@ -3,6 +3,35 @@ import { backup, retrieve, type Source, type Turn, words } from "./slides";
 import type { Prompt, Passage } from "./manuscript";
 
 export type Card = { source: number; question: string };
+// One bounded clarification per source, before consuming an unrelated prepared card.
+export function clarify(source: Source, history: Turn[]) {
+  const turn = history.at(-1);
+  if (!turn || !turn.answer.trim() || turn.source !== source.id ||
+      history.filter(t => t.source === source.id).length !== 1) return;
+  const answer = turn.answer.trim().toLowerCase();
+  const n = answer.split(/\s+/).length;
+  if (n > 24 || /\d|transaksi|indeks|locking|penguncian|mengunci|validasi|dibanding|pengujian|eksperimen|diukur|mengukur|cross.validation|baseline|rollback/.test(answer)) return;
+  if (n > 3 && !/\b(pasti|otomatis|pokoknya|tentu|sepertinya|menurut saya|kurang tahu|tidak tahu|belum tahu|begitu saja|sudah bagus)\b/.test(answer)) return;
+  const prompts: [RegExp, string][] = [
+    [/nomor|penomoran/, "Saat dua pengajuan diproses bersamaan, bukti apa di basis data yang menunjukkan nomor keduanya berbeda?"],
+    [/akurasi|f1|klasifikasi/, "Jika akurasi tinggi tetapi satu kelas sering salah, metrik apa yang akan memperlihatkan masalah itu?"],
+    [/latensi|waktu respons/, "Dari peristiwa apa sampai peristiwa apa Anda mengukur waktu respons agar waktu tunggu pengguna ikut terhitung?"],
+    [/penutur|inesco|hubert/, "Bagaimana Anda menguji model pada penutur yang suaranya belum pernah dipakai saat pelatihan?"],
+    [/akses|otorisasi/, "Jika izin dicabut saat sesi masih aktif, bagaimana Anda membuktikan permintaan berikutnya ditolak?"],
+    [/persetujuan|approval/, "Jika dokumen diedit setelah disetujui, bagaimana Anda membuktikan versi mana yang disetujui?"],
+    [/impor|excel/, "Bagaimana Anda mendeteksi baris ganda saat impor yang terputus dicoba lagi?"],
+  ];
+  const match = (text:string) => prompts.find(([pattern])=>pattern.test(text.toLowerCase()))?.[1];
+  const question = match(turn.question) ?? match(source.text) ??
+    "Hasil pengujian seperti apa yang akan membuat Anda meragukan kesimpulan tadi?";
+  const key = words(question);
+  if (history.some(t => {
+    const old = words(t.question);
+    return [...key].filter(k => old.has(k)).length >= .65 * Math.max(1, key.size);
+  })) return;
+  return question;
+}
+
 export async function decide(
   bank: Source[],
   pool: Passage[],
@@ -150,6 +179,16 @@ export async function decide(
     };
     return { prompt };
   } catch {
+    const detail = probe_allowed && current ? clarify(current, history) : undefined;
+    if (detail && current) {
+      if (trace) trace.used = "rule_probe";
+      const prompt: Prompt = {
+        question: detail, quote: current.text, page: current.slide, topic: "Pendalaman",
+        tip: "Jelaskan mekanisme lalu berikan satu bukti yang bisa diperiksa.",
+        slide: {id: current.id, depth: (last?.slide?.depth ?? 0) + 1, mode: "Pendalaman berbasis aturan", reason},
+      };
+      return {prompt};
+    }
     if (cards.length) {
       const chosen = cards[0],
         src = candidates.find((s) => s.id === chosen.source)!;
@@ -170,12 +209,7 @@ export async function decide(
       return { prompt };
     }
     const asked = history.map((h) => h.question);
-    const probe =
-      probe_allowed &&
-      current &&
-      /tidak tahu|belum diuji|belum tahu|belum pernah/i.test(turn.answer);
     const choices = [
-      ...(probe && current ? [current] : []),
       ...candidates,
       ...unused.filter((s) => !candidates.includes(s)),
     ];

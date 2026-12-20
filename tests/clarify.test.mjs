@@ -1,0 +1,24 @@
+import {registerHooks} from 'node:module';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+registerHooks({resolve(specifier,context,nextResolve){
+  return nextResolve(['./slides','./ollama'].includes(specifier)?specifier+'.ts':specifier,context);
+}});
+const {decide,clarify}=await import('../src/session/exam.ts');
+const source={id:1,slide:5,text:'Penomoran dokumen otomatis'};
+const turn={source:1,question:'Apa yang mencegah nomor ganda?',answer:'Pasti otomatis.'};
+test('ignore silence, specific claims and second probes',()=>{
+  for (const answer of ['','Kami memakai indeks unik']) assert.equal(clarify(source,[{...turn,answer}]),undefined);
+  assert.equal(clarify(source,[turn,turn]),undefined);
+});
+for (const [answer,expected] of [[turn.answer,'rule_probe'],['Kami memakai indeks unik','bank_fallback']]){
+  test(expected,async t=>{
+    t.mock.method(globalThis,'fetch',async()=>new Response('{}',{status:504}));
+    const log=[];
+    const {prompt}=await decide([source,{id:2,slide:6,text:'Alur persetujuan'}],[],'ERP',[{...turn,answer}],{slide:{depth:0}},new AbortController().signal,log,[{source:2,question:'Bagaimana Anda menguji akses?'}],false);
+    assert.equal(log[0].used,expected);
+    assert.equal(log[0].result,'ollama_timeout');
+    assert.equal(prompt.slide.id,expected==='rule_probe'?1:2);
+    assert.equal(prompt.slide.depth,expected==='rule_probe'?1:0);
+  });
+}
