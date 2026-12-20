@@ -14,6 +14,9 @@ export type Trace = {
   policy?: string;
   policy_reason?: string;
   decision_origin?: string;
+  generation_failure?: string;
+  candidate_count?: number;
+  reserve_count?: number;
   topic_hits?: number;
   report_hits?: number;
   covered_sources?: number;
@@ -84,8 +87,12 @@ export async function callLocal(
     if (["conflict","possible_conflict","vague","unverified"].includes(data?.answer_signal))
       event.answer_signal = data.answer_signal;
     if (["advance","probe","review"].includes(data?.policy)) event.policy = data.policy;
-    if (["model","model_bank","prepared","policy"].includes(data?.decision_origin))
+    if (["model","model_bank","prepared","policy","validated_reserve"].includes(data?.decision_origin))
       event.decision_origin = data.decision_origin;
+    if (Number.isFinite(data?.candidate_count)) event.candidate_count = data.candidate_count;
+    if (Array.isArray(data?.reserves)) event.reserve_count = data.reserves.length;
+    if (["validation","timeout","transport"].includes(data?.generation_failure))
+      event.generation_failure = data.generation_failure;
     if (["silence","probe_disabled","depth_limit","conflict","already_clarified",
          "missing_evidence","supported_detail","clarified","off_topic","partial"].includes(data?.policy_reason))
       event.policy_reason = data.policy_reason;

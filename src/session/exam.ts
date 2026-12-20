@@ -43,6 +43,7 @@ export function deckOverview(bank: Source[]) {
   }).join("\n");
 }
 
+const followups = new WeakMap<Card[], Card[]>();
 const sessions = new WeakMap<Card[],string>();
 export async function decide(
   bank: Source[],
@@ -106,6 +107,9 @@ export async function decide(
     adaptive: true,
     cloud,
     prepared: cards,
+    ...(!cloud && turn && followups.has(prepared)
+      ? {reserves: followups.get(prepared)?.filter(c => c.source === turn.source)}
+      : {}),
     title: title.slice(0, 300),
     candidates,
     current: current ?? null,
@@ -158,6 +162,13 @@ export async function decide(
       event.result = "client_validation";
       throw Error();
     }
+    if (!cloud && !turn && !signal.aborted && Array.isArray(d.reserves)) {
+      const valid = d.reserves.slice(0,5).filter((c: Card) =>
+        c && candidates.some(s => s.id === c.source) &&
+        typeof c.question === "string" && c.question.length >= 15 &&
+        c.question.length <= 165 && c.question.endsWith("?"));
+      followups.set(prepared, valid.map((c: Card) => ({source:c.source,question:c.question})));
+    }
     if (!turn && !signal.aborted && Array.isArray(d.bank)) {
       for (const c of d.bank.slice(0, 7)) {
         if (
@@ -176,7 +187,7 @@ export async function decide(
       }
     }
     event.used = probe
-      ? "probe"
+      ? (event.decision_origin === "validated_reserve" ? "validated_reserve" : "probe")
       : cards.some((c) => c.question === d.question)
         ? "bank"
         : "generated";

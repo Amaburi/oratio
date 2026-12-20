@@ -59,3 +59,21 @@ test('a complete answer advances with trace metadata, without storing transcript
   assert.equal(log[0].topic_hits,4);
   assert.equal(log[0].answer,undefined);
 });
+test('reserves stay with their source and session',async t=>{
+  const requests=[], bank=[], trace=[];
+  const reserve={source:1,question:'Bukti apa yang menunjukkan nomor tetap unik saat transaksi gagal?'};
+  t.mock.method(globalThis,'fetch',async (_,init)=>{
+    const body=JSON.parse(init.body);
+    requests.push(body);
+    return Response.json(body.history.length ?
+      {...reserve,action:'probe',decision_origin:'validated_reserve',generation_failure:'validation'} :
+      {action:'ask',source:1,question:turn.question,reserves:[reserve,{...reserve,source:7}]});
+  });
+  const open=await decide([source],[],'ERP',[],undefined,new AbortController().signal,trace,bank,false);
+  for (const session of [bank,[]])
+    await decide([source],[],'ERP',[turn],open.prompt,new AbortController().signal,trace,session,false);
+  assert.deepEqual(requests[1].reserves,[reserve]);
+  assert.equal(requests[2].reserves,undefined);
+  assert.equal(trace[1].used,'validated_reserve');
+  assert.equal(trace[1].generation_failure,'validation');
+});
