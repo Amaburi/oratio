@@ -28,3 +28,16 @@ test('bounded deck includes beginning and end',()=>{
   assert.match(overview,/^1 Materi/);
   assert.match(overview,/\n100 Materi/);
 });
+test('local follow-up includes a bounded set of report passages',async t=>{
+  let input;
+  t.mock.method(globalThis,'fetch',async (_,init)=>{
+    input=JSON.parse(init.body);
+    return new Response('{}',{status:504});
+  });
+  const pool=Array.from({length:24},(_,i)=>({page:i+1,text:'Nomor dokumen '+i}));
+  for (const cloud of [false,true]){
+    await decide([source],pool,'ERP',[turn],undefined,new AbortController().signal,[],[],cloud);
+    if (cloud) assert.equal(input.passages,undefined);
+    else assert.equal(input.passages.length,16);
+  }
+});

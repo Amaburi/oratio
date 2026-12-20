@@ -80,17 +80,24 @@ export async function decide(
   const cards = available.filter((c) =>
     candidates.some((s) => s.id === c.source),
   );
-  const terms = words(query + " " + (candidates[0]?.text ?? ""));
-  const manuscript = retrieve(
-    pool,
-    Array.from(terms).join(" "),
-    (v) => v.text,
-    2,
-  )
-    .filter((v) => [...words(v.text)].some((k) => terms.has(k)))
-    .map((v) => "hlm " + v.page + " " + v.text)
-    .join("\n")
-    .slice(0, 850);
+  const queries = turn
+    ? [turn.question + " " + turn.answer, current?.text ?? title]
+    : candidates.map(s => s.text);
+  const lists = cloud ? [] : queries.map(q => retrieve(pool, q, p => p.text, 16));
+  const snippets = new Map<string,Passage>();
+  for (let i = 0; i < 16 && snippets.size < 16; i++) {
+    for (const list of lists) {
+      const p = list[i];
+      if (!p || snippets.size >= 16) continue;
+      const text = p.text.trim().slice(0, 600);
+      if (text && p.page > 0) snippets.set(text, {page:p.page,text});
+    }
+  }
+  const manuscript = cloud && !turn
+    ? retrieve(pool, query, p => p.text, 2)
+        .filter(p => [...words(p.text)].some(k => words(query).has(k)))
+        .map(p => "hlm " + p.page + " " + p.text).join("\n").slice(0,850)
+    : "";
   const input = {
     adaptive: true,
     cloud,
@@ -101,7 +108,8 @@ export async function decide(
     history: history
       .slice(-5)
       .map((t) => (t === turn ? t : { ...t, answer: t.answer.slice(0, 180) })),
-    manuscript: turn ? "" : manuscript,
+    manuscript,
+    ...(!cloud && snippets.size ? { passages: [...snippets.values()] } : {}),
     probe_allowed,
     more: unused.length > candidates.length,
     overview: cloud ? unused.map(s => s.slide + " " + s.text.slice(0, 65)).join("\n").slice(0, turn ? 220 : 450) : deckOverview(bank),
