@@ -11,6 +11,12 @@ export type Trace = {
   retrieval?: string;
   retrieval_ms?: number;
   answer_signal?: string;
+  policy?: string;
+  policy_reason?: string;
+  decision_origin?: string;
+  topic_hits?: number;
+  report_hits?: number;
+  covered_sources?: number;
   elapsed_ms: number;
   http?: number;
   llm_ms?: number;
@@ -77,6 +83,12 @@ export async function callLocal(
     if (Number.isFinite(data?.retrieval_ms)) event.retrieval_ms = data.retrieval_ms;
     if (["conflict","possible_conflict","vague","unverified"].includes(data?.answer_signal))
       event.answer_signal = data.answer_signal;
+    if (["advance","probe","review"].includes(data?.policy)) event.policy = data.policy;
+    if (["model","model_bank","prepared","policy"].includes(data?.decision_origin))
+      event.decision_origin = data.decision_origin;
+    if (["silence","probe_disabled","depth_limit","conflict","already_clarified",
+         "missing_evidence","supported_detail","clarified","off_topic","partial"].includes(data?.policy_reason))
+      event.policy_reason = data.policy_reason;
     if (["plan", "route"].includes(data?.stage)) event.stage = data.stage;
     if (Array.isArray(data?.rejections))
       event.rejections = data.rejections
@@ -86,6 +98,7 @@ export async function callLocal(
         .slice(0, 10);
     if (data)
       for (const k of [
+        "topic_hits", "report_hits", "covered_sources",
         "input_chars",
         "bank_size",
         "llm_ms",

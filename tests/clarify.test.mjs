@@ -47,3 +47,15 @@ test('skip identity pages before requesting generation',async t=>{
   assert.ok(result.reason);
   assert.equal(fetchMock.mock.callCount(),0);
 });
+test('a complete answer advances with trace metadata, without storing transcript',async t=>{
+  const log=[];
+  const next={source:2,question:'Bagaimana Anda menguji akses?'};
+  t.mock.method(globalThis,'fetch',async()=>Response.json({...next,action:'ask',policy:'advance',
+    policy_reason:'supported_detail',decision_origin:'prepared',topic_hits:4,answer:'private'}));
+  const {prompt}=await decide([source,{id:2,slide:6,text:'Alur persetujuan'}],[],'ERP',[turn],undefined,new AbortController().signal,log,[next],false);
+  assert.equal(prompt.slide.id,2);
+  assert.equal(log[0].decision_origin,'prepared');
+  assert.equal(log[0].policy_reason,'supported_detail');
+  assert.equal(log[0].topic_hits,4);
+  assert.equal(log[0].answer,undefined);
+});
