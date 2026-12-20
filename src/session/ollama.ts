@@ -8,6 +8,9 @@ export type Trace = {
   endpoint: "ollama" | "examine" | "follow-up";
   turn: number;
   result: string;
+  retrieval?: string;
+  retrieval_ms?: number;
+  answer_signal?: string;
   elapsed_ms: number;
   http?: number;
   llm_ms?: number;
@@ -69,6 +72,11 @@ export async function callLocal(
     const data = await res.json().catch(() => null);
     if (["qwen2.5:3b", "kimi-k2.6:cloud"].includes(data?.model))
       event.model = data.model;
+    if (["hybrid","bm25","bm25_fallback","none"].includes(data?.retrieval))
+      event.retrieval = data.retrieval;
+    if (Number.isFinite(data?.retrieval_ms)) event.retrieval_ms = data.retrieval_ms;
+    if (["conflict","possible_conflict","vague","unverified"].includes(data?.answer_signal))
+      event.answer_signal = data.answer_signal;
     if (["plan", "route"].includes(data?.stage)) event.stage = data.stage;
     if (Array.isArray(data?.rejections))
       event.rejections = data.rejections

@@ -41,3 +41,9 @@ test('local follow-up includes a bounded set of report passages',async t=>{
     else assert.equal(input.passages.length,16);
   }
 });
+test('skip identity pages before requesting generation',async t=>{
+  const fetchMock=t.mock.method(globalThis,'fetch',async()=>new Response('{}'));
+  const result=await decide([{id:1,slide:16,text:'Arsyad NIM 103012300216'}],[],'ERP',[],undefined,new AbortController().signal,[],[],false);
+  assert.ok(result.reason);
+  assert.equal(fetchMock.mock.callCount(),0);
+});

@@ -43,6 +43,7 @@ export function deckOverview(bank: Source[]) {
   }).join("\n");
 }
 
+const sessions = new WeakMap<Card[],string>();
 export async function decide(
   bank: Source[],
   pool: Passage[],
@@ -56,6 +57,7 @@ export async function decide(
 ) {
   const turn = history.at(-1);
   const current = bank.find((s) => s.id === turn?.source);
+  bank = bank.filter(s => !/\b(?:nim|nip|nomor mahasiswa|disusun oleh|dosen pembimbing|\d{10,16})\b/i.test(s.text));
   const unused = bank.filter((s) => !history.some((t) => t.source === s.id));
   const probe_allowed = !!turn?.answer && (last?.slide?.depth ?? 0) < 2;
   if (!unused.length && !probe_allowed)
@@ -98,6 +100,8 @@ export async function decide(
         .filter(p => [...words(p.text)].some(k => words(query).has(k)))
         .map(p => "hlm " + p.page + " " + p.text).join("\n").slice(0,850)
     : "";
+  if (!cloud && snippets.size && !sessions.has(prepared))
+    sessions.set(prepared, crypto.randomUUID());
   const input = {
     adaptive: true,
     cloud,
@@ -109,7 +113,7 @@ export async function decide(
       .slice(-5)
       .map((t) => (t === turn ? t : { ...t, answer: t.answer.slice(0, 180) })),
     manuscript,
-    ...(!cloud && snippets.size ? { passages: [...snippets.values()] } : {}),
+    ...(!cloud && snippets.size ? { passages: [...snippets.values()], rag_session: sessions.get(prepared) } : {}),
     probe_allowed,
     more: unused.length > candidates.length,
     overview: cloud ? unused.map(s => s.slide + " " + s.text.slice(0, 65)).join("\n").slice(0, turn ? 220 : 450) : deckOverview(bank),
