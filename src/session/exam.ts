@@ -32,6 +32,15 @@ export function clarify(source: Source, history: Turn[]) {
   return question;
 }
 
+export function contextSlides(bank: Source[]) {
+  const pages = [...new Map(bank.map(s => [s.slide, s])).values()];
+  const n = Math.min(24, pages.length);
+  return Array.from({ length: n }, (_, i) => {
+    const {id, slide, text} = pages[Math.round(i * (pages.length - 1) / Math.max(1, n - 1))];
+    return {id, slide, text: text.slice(0, 650)};
+  });
+}
+
 export function deckOverview(bank: Source[]) {
   const pages = [...new Map(bank.map(s => [s.slide, s])).values()];
   if (!pages.length) return "";
@@ -112,6 +121,7 @@ export async function decide(
       : {}),
     title: title.slice(0, 300),
     candidates,
+    ...(!cloud ? {context_slides: contextSlides(bank)} : {}),
     current: current ?? null,
     history: history
       .slice(-5)

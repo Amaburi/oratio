@@ -77,3 +77,13 @@ test('reserves stay with their source and session',async t=>{
   assert.equal(trace[1].used,'validated_reserve');
   assert.equal(trace[1].generation_failure,'validation');
 });
+
+test('bounded context retains both ends and one source per page', async () => {
+  const {contextSlides}=await import('../src/session/exam.ts');
+  const pages=Array.from({length:80},(_,i)=>({...source,id:i+1,slide:i+1}));
+  const sample=contextSlides([...pages,pages[79]]);
+  assert.equal(new Set(sample.map(x=>x.slide)).size,24);
+  assert.equal(sample[0].slide,1);
+  assert.equal(sample.at(-1).slide,80);
+  assert.deepEqual(contextSlides([]),[]);
+});
