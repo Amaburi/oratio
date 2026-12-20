@@ -27,6 +27,13 @@ export type Trace = {
   load_ms?: number;
   prompt_eval_ms?: number;
   eval_ms?: number;
+  inference_ms?: number;
+  inference_interrupted?: boolean;
+  refill_interrupted?: boolean;
+  eval_count?: number;
+  prompt_eval_count?: number;
+  tokens_per_second?: number;
+  reserve_answer_hits?: number;
   upstream_status?: number;
 };
 const messages: Record<string, string> = {
@@ -89,6 +96,8 @@ export async function callLocal(
     if (["advance","probe","review"].includes(data?.policy)) event.policy = data.policy;
     if (["model","model_with_evidence","model_bank","prepared","policy","validated_reserve"].includes(data?.decision_origin))
       event.decision_origin = data.decision_origin;
+    if (data?.inference_interrupted === true) event.inference_interrupted = true;
+    if (data?.refill_interrupted === true) event.refill_interrupted = true;
     if (Number.isFinite(data?.candidate_count)) event.candidate_count = data.candidate_count;
     if (Array.isArray(data?.reserves)) event.reserve_count = data.reserves.length;
     if (["validation","timeout","transport"].includes(data?.generation_failure))
@@ -113,6 +122,7 @@ export async function callLocal(
         "prompt_eval_ms",
         "eval_ms",
         "attempts",
+        "inference_ms","eval_count","prompt_eval_count","tokens_per_second","reserve_answer_hits",
         "upstream_status",
       ] as const)
         if (Number.isFinite(data[k])) event[k] = data[k];
@@ -150,3 +160,4 @@ export async function callLocal(
     log.push(event);
   }
 }
+

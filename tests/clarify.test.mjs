@@ -105,3 +105,17 @@ test('opening builds a local bank reused on the next turn',async t=>{
   assert.equal(trace[0].decision_origin,'model_with_evidence');
   assert.equal(trace[1].used,'bank');
 });
+
+test('trace keeps inference counters without answer text',async t=>{
+  const trace=[];
+  t.mock.method(globalThis,'fetch',async()=>Response.json({
+    action:'ask',source:1,question:turn.question,eval_count:45,prompt_eval_count:210,
+    tokens_per_second:12.5,inference_ms:3600,answer:'private content'
+  }));
+  await decide([source],[],'ERP',[],undefined,new AbortController().signal,trace,[],false);
+  assert.equal(trace[0].tokens_per_second,12.5);
+  assert.equal(trace[0].inference_ms,3600);
+  assert.equal(trace[0].eval_count,45);
+  assert.equal(trace[0].prompt_eval_count,210);
+  assert.equal(trace[0].answer,undefined);
+});
