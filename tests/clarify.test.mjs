@@ -87,3 +87,21 @@ test('bounded context retains both ends and one source per page', async () => {
   assert.equal(sample.at(-1).slide,80);
   assert.deepEqual(contextSlides([]),[]);
 });
+
+test('opening builds a local bank reused on the next turn',async t=>{
+  const bank=[],trace=[], requests=[];
+  const extra={id:2,slide:6,text:'Latensi diukur pada beberapa perangkat.'};
+  const card={source:2,question:'Bagaimana mengukur latensi jika beban perangkat meningkat?'};
+  t.mock.method(globalThis,'fetch',async (_,init)=>{
+    const body=JSON.parse(init.body);
+    requests.push(body);
+    return Response.json(body.history.length ? {...card,action:'ask',decision_origin:'prepared'} :
+      {action:'ask',source:1,question:turn.question,bank:[card],decision_origin:'model_with_evidence'});
+  });
+  const open=await decide([source,extra],[],'ERP',[],undefined,new AbortController().signal,trace,bank,false);
+  assert.deepEqual(bank,[card]);
+  await decide([source,extra],[],'ERP',[turn],open.prompt,new AbortController().signal,trace,bank,false);
+  assert.deepEqual(requests[1].prepared,[card]);
+  assert.equal(trace[0].decision_origin,'model_with_evidence');
+  assert.equal(trace[1].used,'bank');
+});

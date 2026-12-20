@@ -87,7 +87,7 @@ export async function callLocal(
     if (["conflict","possible_conflict","vague","unverified"].includes(data?.answer_signal))
       event.answer_signal = data.answer_signal;
     if (["advance","probe","review"].includes(data?.policy)) event.policy = data.policy;
-    if (["model","model_bank","prepared","policy","validated_reserve"].includes(data?.decision_origin))
+    if (["model","model_with_evidence","model_bank","prepared","policy","validated_reserve"].includes(data?.decision_origin))
       event.decision_origin = data.decision_origin;
     if (Number.isFinite(data?.candidate_count)) event.candidate_count = data.candidate_count;
     if (Array.isArray(data?.reserves)) event.reserve_count = data.reserves.length;

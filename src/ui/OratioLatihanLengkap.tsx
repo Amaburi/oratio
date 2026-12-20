@@ -73,11 +73,10 @@ export const OratioLatihanLengkap = ({
   const audio = useInput(p, live);
   const ser = useSer(audio.input, p, q, hint);
   const prepared = React.useRef<Card[]>([]);
-  const [cloud, setCloud] = useState(false);
+  const cloud = false;
   const [check, setCheck] = useState("");
   const trace = React.useRef<Trace[]>([]);
   useEffect(() => {
-    if (p === "siap") setCloud(false);
     if (p !== "mic") return;
     setCheck("Memeriksa Ollama…");
     const log: Trace[] = [];
@@ -94,9 +93,7 @@ export const OratioLatihanLengkap = ({
         if (live)
           setCheck(
             event.result === "ready"
-              ? cloud
-                ? "Ollama terhubung · Kimi Cloud terdaftar"
-                : "Ollama terhubung · qwen2.5:3b terpasang"
+              ? "Ollama terhubung · qwen2.5:3b terpasang"
               : describe(event.result) + ". Latihan tetap bisa dilanjutkan.",
           );
       },
@@ -623,23 +620,7 @@ export const OratioLatihanLengkap = ({
           {back("siap")}
           <small>Persiapan · 02 / 02</small>
           <h1>Cek mikrofon</h1>
-          {adaptive && (
-            <label>
-              <input
-                type="checkbox"
-                checked={cloud}
-                onChange={(e) => setCloud(e.target.checked)}
-              />{" "}
-              Gunakan Kimi Cloud untuk sesi ini
-            </label>
-          )}
-          {adaptive && (
-            <p>
-              Jika diaktifkan, Ollama mengirim judul, cuplikan slide dan naskah,
-              pertanyaan serta teks jawaban ke Kimi Cloud. Kuota akun berlaku.
-              Audio tetap di perangkat.
-            </p>
-          )}
+          {adaptive && <p>Pak Arif menyiapkan pertanyaan di perangkat ini selama presentasi.</p>}
           <p role="status">{check}</p>
           <p>
             Saat mikrofon aktif, jawaban utama hingga dua menit diproses oleh
